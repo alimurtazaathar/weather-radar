@@ -199,7 +199,13 @@ export function addRestStopMarkers(map: MapLibreMap, options: RouteOption[]): Ma
       element.role = "img";
       element.ariaLabel = `Rest Stop on Route ${option.id}, ${duration} at mile ${Math.round(stop.mile)}`;
       element.textContent = `Rest ${duration}`;
-      return new Marker({ element, anchor: "bottom", offset: [0, -8] })
+      // Short and long ones alternate, so using both sides keeps labels apart.
+      const above = stop.duration_seconds >= 3600;
+      return new Marker({
+        element,
+        anchor: above ? "bottom" : "top",
+        offset: [0, above ? -8 : 8],
+      })
         .setLngLat([stop.lon, stop.lat])
         .addTo(map);
     }),
