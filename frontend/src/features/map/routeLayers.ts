@@ -7,6 +7,7 @@ import {
   Marker,
 } from "maplibre-gl";
 import type { Checkpoint, RouteOption } from "../../api/trips";
+import { formatDuration } from "../../format";
 import { LEVELS, levelOf, UNKNOWN } from "../risk/levels";
 
 const SOURCE = "routes";
@@ -184,6 +185,23 @@ export function addRouteMarkers(
         .setLngLat(loneliestPoint(option, others))
         .addTo(map);
       return [option.id, marker];
+    }),
+  );
+}
+
+/** A label with its duration at each Rest Stop. Its details are in the route's list. */
+export function addRestStopMarkers(map: MapLibreMap, options: RouteOption[]): Marker[] {
+  return options.flatMap((option) =>
+    option.rest_stops.map((stop) => {
+      const duration = formatDuration(stop.duration_seconds);
+      const element = document.createElement("div");
+      element.className = "rest-stop-marker";
+      element.role = "img";
+      element.ariaLabel = `Rest Stop on Route ${option.id}, ${duration} at mile ${Math.round(stop.mile)}`;
+      element.textContent = `Rest ${duration}`;
+      return new Marker({ element, anchor: "bottom", offset: [0, -8] })
+        .setLngLat([stop.lon, stop.lat])
+        .addTo(map);
     }),
   );
 }

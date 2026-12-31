@@ -62,7 +62,8 @@ test("plans a trip and highlights a route from its card or the map", async ({
     .getByRole("button", { name: "Route" });
   await expect(cards).toHaveCount(3);
   await expect(page.getByText("Finding truck routes")).toHaveCount(0);
-  await expect(cards.nth(0)).toContainText("3 h 27 min · 238 mi");
+  await expect(cards.nth(0)).toContainText("3 h 27 min driving · 238 mi");
+  await expect(cards.nth(0)).toContainText("No Rest Stops");
   await expect(cards.nth(0)).toContainText("Arrives Fri, Jan 1, 12:26 PM CST");
   await expect(cards.nth(1)).not.toContainText("Long Detour");
   await expect(cards.nth(2)).toContainText("Long Detour");
@@ -160,6 +161,69 @@ test("opens a Checkpoint with its forecast and the reason for its level", async 
   await expect(missing).toContainText(/Wind\s*Unknown/);
 });
 
+test("shows Rest Stops on the card, in the route's list and on the map", async ({
+  page,
+}) => {
+  const [first, ...others] = trip.options;
+  const rest_stops = [
+    {
+      mile: 110,
+      lat: 31.4,
+      lon: -96.2,
+      start: "2027-01-01T23:00:00Z",
+      end: "2027-01-01T23:30:00Z",
+      duration_seconds: 1800,
+      time_zone: "America/Chicago",
+      reason: "30 minutes off after 8 hours of driving",
+      rule: "49 CFR 395.3(a)(3)(ii)",
+    },
+    {
+      mile: 150,
+      lat: 30.9,
+      lon: -95.9,
+      start: "2027-01-02T02:30:00Z",
+      end: "2027-01-02T12:30:00Z",
+      duration_seconds: 36000,
+      time_zone: "America/Chicago",
+      reason: "10 hours off after 11 hours of driving",
+      rule: "49 CFR 395.3(a)(3)(i)",
+    },
+  ];
+  const resting = { ...first, driving_seconds: 43200, rest_seconds: 37800, rest_stops };
+  await page.route("**/api/v1/trips", (route) =>
+    route.fulfill({ json: { ...trip, options: [resting, ...others] } }),
+  );
+  await fillTrip(page);
+  await page.getByRole("button", { name: "Find routes" }).click();
+
+  await expect(page.getByText("assume a rested solo driver")).toContainText(
+    "Not legal advice",
+  );
+  const card = page.getByRole("button", { name: /^Route 1.*12 h driving/ });
+  await expect(card).toContainText("10 h 30 min resting · 2 Rest Stops");
+  await card.click();
+
+  const rows = page
+    .getByRole("list", { name: "Checkpoints on Route 1" })
+    .getByRole("listitem");
+  await expect(rows).toHaveCount(13);
+  await expect(rows.nth(4)).toContainText("Mile 100");
+  await expect(rows.nth(5)).toContainText("Rest Stop, 30 min · Mile 110");
+  await expect(rows.nth(5)).toContainText(
+    "Fri, Jan 1, 5:00 PM CST to Fri, Jan 1, 5:30 PM CST",
+  );
+  await expect(rows.nth(5)).toContainText(
+    "30 minutes off after 8 hours of driving (49 CFR 395.3(a)(3)(ii))",
+  );
+  await expect(rows.nth(8)).toContainText("Rest Stop, 10 h · Mile 150");
+  await expect(
+    page.getByRole("img", { name: "Rest Stop on Route 1, 10 h at mile 150" }),
+  ).toBeVisible();
+
+  await page.getByRole("heading", { name: "Route 2" }).click();
+  await expect(page.getByRole("img", { name: /^Rest Stop/ })).toHaveCount(0);
+});
+
 test("warns against departing when every route has No Travel miles", async ({
   page,
 }) => {
@@ -206,6 +270,7 @@ test("sends edited trip details", async ({ page }) => {
     checkpoint_interval_miles: 50,
     rest_stops: false,
   });
+  await expect(page.getByText("nonstop driving")).toContainText("Not legal advice");
 });
 
 test("explains missing and rejected fields next to them", async ({ page }) => {

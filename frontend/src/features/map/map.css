@@ -26,3 +26,19 @@
   outline: 3px solid #fff;
   outline-offset: 2px;
 }
+
+.rest-stop-marker {
+  padding: 3px 6px;
+  border: 1px solid #2dd4bf;
+  border-radius: 4px;
+  background: #04101f;
+  color: #e2e8f0;
+  font:
+    500 12px / 1 Roboto,
+    Helvetica,
+    Arial,
+    sans-serif;
+  white-space: nowrap;
+  /* Lets clicks reach the Checkpoints and routes below. */
+  pointer-events: none;
+}
