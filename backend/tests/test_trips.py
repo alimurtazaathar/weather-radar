@@ -92,7 +92,7 @@ def test_offers_three_options_quickest_first(
     assert summaries[0] == {
         "id": 1,
         "long_detour": False,
-        "distance_miles": 1005.6,
+        "distance_miles": 1005.61,
         "driving_seconds": 49686,
         "arrival": "2027-01-02T04:48:06Z",
     }

@@ -98,7 +98,7 @@ def _option(planned: PlannedOption) -> dict[str, Any]:
     route = planned.option.route
     return {
         "long_detour": planned.option.long_detour,
-        "distance_miles": round(route.distance_m / METERS_PER_MILE, 1),
+        "distance_miles": round(route.distance_m / METERS_PER_MILE, 2),
         "driving_seconds": round(route.driving_s),
         "arrival": _utc(planned.arrival),
         # [lon, lat], as maps expect.

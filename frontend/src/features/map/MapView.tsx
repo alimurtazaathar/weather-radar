@@ -1,8 +1,22 @@
 import { Alert, Box } from "@mui/material";
-import { type LngLatBoundsLike, Map as MapLibreMap, setWorkerUrl } from "maplibre-gl";
+import {
+  type LngLatBoundsLike,
+  Map as MapLibreMap,
+  type Marker,
+  setWorkerUrl,
+} from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
+import type { RouteOption } from "../../api/trips";
+import "./map.css";
+import {
+  addRouteLayers,
+  addRouteMarkers,
+  fitRoutes,
+  showRoutes,
+  styleRouteMarkers,
+} from "./routeLayers";
 
 setWorkerUrl(workerUrl);
 
@@ -14,15 +28,30 @@ const CONTIGUOUS_US: LngLatBoundsLike = [
   [-66.9, 49.4],
 ];
 
-export default function MapView() {
+interface Props {
+  /** Keep the same array between renders: a new one moves the map to fit it. */
+  options: RouteOption[];
+  selectedId: number | null;
+  onSelect: (id: number) => void;
+}
+
+export default function MapView({ options, selectedId, onSelect }: Props) {
   const container = useRef<HTMLDivElement>(null);
+  const markers = useRef(new Map<number, Marker>());
+  const latestOnSelect = useRef(onSelect);
+  // Set once the style has loaded, so layers can be added.
+  const [map, setMap] = useState<MapLibreMap | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    latestOnSelect.current = onSelect;
+  }, [onSelect]);
+
+  useEffect(() => {
     if (!container.current) return;
-    let map: MapLibreMap;
+    let created: MapLibreMap;
     try {
-      map = new MapLibreMap({
+      created = new MapLibreMap({
         container: container.current,
         style: STYLE_URL,
         bounds: CONTIGUOUS_US,
@@ -33,13 +62,36 @@ export default function MapView() {
       setFailed(true); // The browser has no WebGL.
       return;
     }
-    map.on("error", ({ error }) => {
+    created.on("error", ({ error }) => {
       console.error("Map error:", error.message);
       // Single missing tiles are harmless; a missing style leaves the map blank.
-      if (!map.isStyleLoaded() && !map.getStyle()) setFailed(true);
+      if (!created.isStyleLoaded() && !created.getStyle()) setFailed(true);
     });
-    return () => map.remove();
+    created.once("style.load", () => {
+      addRouteLayers(created, (id) => latestOnSelect.current(id));
+      setMap(created);
+    });
+    return () => {
+      setMap(null);
+      created.remove();
+    };
   }, []);
+
+  useEffect(() => {
+    if (!map) return;
+    fitRoutes(map, options);
+    const added = addRouteMarkers(map, options, (id) => latestOnSelect.current(id));
+    markers.current = added;
+    return () => {
+      for (const marker of added.values()) marker.remove();
+    };
+  }, [map, options]);
+
+  useEffect(() => {
+    if (!map) return;
+    showRoutes(map, options, selectedId);
+    styleRouteMarkers(markers.current, selectedId);
+  }, [map, options, selectedId]);
 
   return (
     <Box

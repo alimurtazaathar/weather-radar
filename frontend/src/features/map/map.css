@@ -1,0 +1,28 @@
+.route-marker {
+  width: 28px;
+  height: 28px;
+  border: 2px solid #04101f;
+  border-radius: 50%;
+  background: #2dd4bf;
+  color: #04101f;
+  font:
+    700 14px / 1 Roboto,
+    Helvetica,
+    Arial,
+    sans-serif;
+  cursor: pointer;
+}
+
+.route-marker.faded {
+  background: #4b6a7c;
+}
+
+.route-marker[aria-pressed="true"] {
+  z-index: 1;
+  border-color: #fff;
+}
+
+.route-marker:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}

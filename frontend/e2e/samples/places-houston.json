@@ -1,0 +1,46 @@
+{
+  "places": [
+    {
+      "id": "Gi9henYHQhF2h52gUabgTA",
+      "name": "Houston, TX",
+      "lat": 29.760803,
+      "lon": -95.369506,
+      "time_zone": "America/Chicago"
+    },
+    {
+      "id": "T935aQd_royUu3dc7hIEDQ",
+      "name": "Houston, MS",
+      "lat": 33.896753,
+      "lon": -88.999096,
+      "time_zone": "America/Chicago"
+    },
+    {
+      "id": "A0ZyQTSUFf431u9k-1vTKg",
+      "name": "Houston, OH",
+      "lat": 40.24803,
+      "lon": -84.330814,
+      "time_zone": "America/New_York"
+    },
+    {
+      "id": "pgeGJ0pf81l_26L0Bofdhg",
+      "name": "Houston, AL",
+      "lat": 34.198232,
+      "lon": -87.298595,
+      "time_zone": "America/Chicago"
+    },
+    {
+      "id": "ST5hGv7ei2JGOIShXQSCGg",
+      "name": "Houston, MO",
+      "lat": 37.321263,
+      "lon": -91.957798,
+      "time_zone": "America/Chicago"
+    },
+    {
+      "id": "rF15yp_ahFPzA8rPhBMx6w",
+      "name": "Houston, AR",
+      "lat": 35.034479,
+      "lon": -92.69563,
+      "time_zone": "America/Chicago"
+    }
+  ]
+}

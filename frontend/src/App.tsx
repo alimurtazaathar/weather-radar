@@ -1,11 +1,34 @@
-import { Box, Typography } from "@mui/material";
-import { lazy, Suspense } from "react";
+import { Box, Stack, Typography } from "@mui/material";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import type { RouteOption } from "./api/trips";
+import { RouteCards } from "./features/routes/RouteCards";
 import { StatusLine } from "./features/status/StatusLine";
+import { type PlannedTrip, TripForm } from "./features/trip/TripForm";
 
 // The map library is large, so the rest of the page doesn't wait for it.
 const MapView = lazy(() => import("./features/map/MapView"));
 
+const NO_OPTIONS: RouteOption[] = [];
+
 export function App() {
+  const [trip, setTrip] = useState<PlannedTrip | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const results = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (trip) results.current?.scrollIntoView({ block: "start" });
+  }, [trip]);
+
+  function showTrip(next: PlannedTrip | null) {
+    setTrip(next);
+    setSelectedId(null);
+  }
+
+  // Choosing the highlighted route again shows all routes equally.
+  function select(id: number) {
+    setSelectedId((current) => (current === id ? null : id));
+  }
+
   return (
     <Box sx={{ height: "100dvh", display: "flex", flexDirection: "column" }}>
       <Box
@@ -25,10 +48,42 @@ export function App() {
         </Typography>
         <StatusLine />
       </Box>
-      <Box component="main" sx={{ flex: 1, minHeight: 0 }}>
-        <Suspense fallback={null}>
-          <MapView />
-        </Suspense>
+      <Box
+        component="main"
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          display: "flex",
+          // Phones show the map first.
+          flexDirection: { xs: "column-reverse", md: "row" },
+        }}
+      >
+        <Stack
+          spacing={3}
+          sx={{
+            flex: { xs: 1, md: "none" },
+            minHeight: 0,
+            width: { md: 400 },
+            p: 2,
+            overflowY: "auto",
+          }}
+        >
+          <TripForm onPlan={showTrip} />
+          <div ref={results} aria-live="polite">
+            {trip && (
+              <RouteCards trip={trip} selectedId={selectedId} onSelect={select} />
+            )}
+          </div>
+        </Stack>
+        <Box sx={{ flex: { xs: "0 0 40%", md: 1 }, minWidth: 0 }}>
+          <Suspense fallback={null}>
+            <MapView
+              options={trip?.plan.options ?? NO_OPTIONS}
+              selectedId={selectedId}
+              onSelect={select}
+            />
+          </Suspense>
+        </Box>
       </Box>
     </Box>
   );
