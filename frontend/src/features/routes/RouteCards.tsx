@@ -7,9 +7,14 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
+import type { ReactNode } from "react";
 import type { RouteOption } from "../../api/trips";
 import { formatDuration, formatLocalTime, formatMiles } from "../../format";
+import { LevelDot } from "../risk/LevelDot";
+import { LEVELS, UNKNOWN } from "../risk/levels";
 import type { PlannedTrip } from "../trip/TripForm";
+import { CheckpointList } from "./CheckpointList";
+import { DontDepart, stretchText } from "./DontDepart";
 
 const WANTED = 3;
 
@@ -17,24 +22,48 @@ interface Props {
   trip: PlannedTrip;
   selectedId: number | null;
   onSelect: (id: number) => void;
+  /** An index into the selected route's Checkpoints. */
+  openCheckpoint: number | null;
+  onToggleCheckpoint: (index: number) => void;
 }
 
-export function RouteCards({ trip, selectedId, onSelect }: Props) {
-  const { options, destination } = trip.plan;
+export function RouteCards({
+  trip,
+  selectedId,
+  onSelect,
+  openCheckpoint,
+  onToggleCheckpoint,
+}: Props) {
+  const { options, destination, recommendation } = trip.plan;
+  const best = options.find(({ id }) => id === recommendation.option_id);
+  const anyUnknown = options.some(({ risk }) => risk.miles.unknown > 0);
   return (
     <Stack component="section" aria-label="Route Options" spacing={1.5}>
       <Box>
         <Typography component="h2" variant="subtitle1">
           {trip.origin.name} to {trip.destination.name}
         </Typography>
-        <Typography variant="body2" color="text.secondary">
-          Estimates for driving only, without Rest Stops
+        <Typography variant="body2" color="textSecondary">
+          Estimates for driving only, without Rest Stops. Choose a route to see its
+          Checkpoints.
         </Typography>
+        {best && recommendation.safe_to_depart && (
+          <Typography color="primary" sx={{ mt: 1 }}>
+            Safest choice: Route {best.id}
+          </Typography>
+        )}
       </Box>
+      {best && !recommendation.safe_to_depart && <DontDepart leastDangerous={best} />}
       {options.length < WANTED && (
         <Alert severity="info">
           Only {options.length} distinct route{options.length === 1 ? "" : "s"} found
           for this trip.
+        </Alert>
+      )}
+      {anyUnknown && (
+        <Alert severity="warning">
+          Some forecasts are missing. Unknown miles count as Severe when routes are
+          compared.
         </Alert>
       )}
       {options.map((option) => (
@@ -45,7 +74,25 @@ export function RouteCards({ trip, selectedId, onSelect }: Props) {
           selected={option.id === selectedId}
           faded={selectedId !== null && option.id !== selectedId}
           onSelect={() => onSelect(option.id)}
-        />
+          verdict={
+            option === best
+              ? {
+                  label: recommendation.safe_to_depart
+                    ? "Recommended"
+                    : "Least dangerous",
+                  reason: recommendation.reason,
+                }
+              : null
+          }
+        >
+          {option.id === selectedId && (
+            <CheckpointList
+              option={option}
+              open={openCheckpoint}
+              onToggle={onToggleCheckpoint}
+            />
+          )}
+        </RouteCard>
       ))}
     </Stack>
   );
@@ -57,9 +104,21 @@ interface CardProps {
   selected: boolean;
   faded: boolean;
   onSelect: () => void;
+  /** Set on the best route only. */
+  verdict: { label: string; reason: string } | null;
+  children: ReactNode;
 }
 
-function RouteCard({ option, timeZone, selected, faded, onSelect }: CardProps) {
+function RouteCard({
+  option,
+  timeZone,
+  selected,
+  faded,
+  onSelect,
+  verdict,
+  children,
+}: CardProps) {
+  const gusty = option.checkpoints.filter(({ gust_warning }) => gust_warning).length;
   return (
     <Card
       variant="outlined"
@@ -74,18 +133,67 @@ function RouteCard({ option, timeZone, selected, faded, onSelect }: CardProps) {
           <Typography component="h3" variant="subtitle1">
             Route {option.id}
           </Typography>
+          {verdict && <Chip size="small" color="primary" label={verdict.label} />}
           {option.long_detour && (
             <Chip size="small" color="warning" variant="outlined" label="Long Detour" />
           )}
         </Stack>
+        {verdict && (
+          <Typography variant="body2" color="primary">
+            {verdict.reason}
+          </Typography>
+        )}
         <Typography>
           {formatDuration(option.driving_seconds)} ·{" "}
           {formatMiles(option.distance_miles)}
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           Arrives {formatLocalTime(option.arrival, timeZone)}
         </Typography>
+        <MilesByLevel miles={option.risk.miles} />
+        {option.no_travel.map((stretch) => (
+          <Typography key={stretch.from.mile} variant="body2" sx={{ mt: 1 }}>
+            No Travel: miles {stretchText(stretch)}
+          </Typography>
+        ))}
+        {gusty > 0 && (
+          <Typography variant="body2" sx={{ mt: 1 }}>
+            Gust warning at {gusty} Checkpoint{gusty === 1 ? "" : "s"}
+          </Typography>
+        )}
       </CardActionArea>
+      {children}
     </Card>
+  );
+}
+
+function MilesByLevel({ miles }: { miles: RouteOption["risk"]["miles"] }) {
+  const shown = miles.unknown > 0 ? [...LEVELS, UNKNOWN] : LEVELS;
+  return (
+    <Box
+      sx={{
+        mt: 1,
+        display: "grid",
+        gridTemplateColumns: "1fr 1fr",
+        columnGap: 3,
+        rowGap: 0.25,
+      }}
+    >
+      {shown.map((level) => (
+        <Typography
+          key={level.id}
+          component="div"
+          variant="body2"
+          color={miles[level.id] > 0 ? "textPrimary" : "textSecondary"}
+          sx={{ display: "flex", alignItems: "center", gap: 1 }}
+        >
+          <LevelDot level={level} />
+          <span>{level.name}</span>
+          <Box component="span" sx={{ ml: "auto" }}>
+            {formatMiles(miles[level.id])}
+          </Box>
+        </Typography>
+      ))}
+    </Box>
   );
 }

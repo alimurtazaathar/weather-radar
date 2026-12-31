@@ -214,8 +214,9 @@ export function TripForm({ onPlan }: Props) {
         {planning && (
           <>
             <LinearProgress aria-label="Finding routes" />
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              Finding truck routes. A long trip can take up to a minute.
+            <Typography variant="body2" color="textSecondary" sx={{ mt: 1 }}>
+              Finding truck routes and checking the weather. A long trip can take up to
+              a minute.
             </Typography>
           </>
         )}

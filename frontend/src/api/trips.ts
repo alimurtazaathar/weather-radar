@@ -25,6 +25,38 @@ interface TripEnd {
   time_zone: string;
 }
 
+export type RiskLevel = "low" | "moderate" | "high" | "severe" | "no_travel";
+
+/** A place on a Route Option and when the truck is there. */
+export interface RoutePosition {
+  mile: number;
+  /** UTC. */
+  time: string;
+  time_zone: string;
+}
+
+/** Null weather values have no forecast. */
+export interface Checkpoint {
+  mile: number;
+  segment_miles: number;
+  lat: number;
+  lon: number;
+  /** UTC. */
+  arrival: string;
+  time_zone: string;
+  wind_mph: number | null;
+  gust_mph: number | null;
+  /** In the hour the truck is there. */
+  rain_in: number | null;
+  snow_in: number | null;
+  /** Null is Unknown. */
+  level: RiskLevel | null;
+  reason: string;
+  gust_warning: "strong" | "dangerous" | null;
+  /** First and last index in the route's shape of this Checkpoint's Segment. */
+  shape_range: [first: number, last: number];
+}
+
 export interface RouteOption {
   id: number;
   long_detour: boolean;
@@ -33,6 +65,9 @@ export interface RouteOption {
   /** UTC. */
   arrival: string;
   shape: [lon: number, lat: number][];
+  risk: { miles: Record<RiskLevel | "unknown", number>; average: number };
+  no_travel: { from: RoutePosition; to: RoutePosition }[];
+  checkpoints: Checkpoint[];
 }
 
 export interface TripPlan {
@@ -42,6 +77,12 @@ export interface TripPlan {
   destination: TripEnd;
   /** One to three, quickest first. */
   options: RouteOption[];
+  recommendation: {
+    /** The least dangerous option when it is not safe to depart. */
+    option_id: number;
+    safe_to_depart: boolean;
+    reason: string;
+  };
 }
 
 export async function suggestPlaces(

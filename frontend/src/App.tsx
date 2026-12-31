@@ -13,6 +13,8 @@ const NO_OPTIONS: RouteOption[] = [];
 export function App() {
   const [trip, setTrip] = useState<PlannedTrip | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  // An index into the selected route's Checkpoints.
+  const [openCheckpoint, setOpenCheckpoint] = useState<number | null>(null);
   const results = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -22,11 +24,17 @@ export function App() {
   function showTrip(next: PlannedTrip | null) {
     setTrip(next);
     setSelectedId(null);
+    setOpenCheckpoint(null);
   }
 
   // Choosing the highlighted route again shows all routes equally.
   function select(id: number) {
     setSelectedId((current) => (current === id ? null : id));
+    setOpenCheckpoint(null);
+  }
+
+  function toggleCheckpoint(index: number) {
+    setOpenCheckpoint((current) => (current === index ? null : index));
   }
 
   return (
@@ -71,7 +79,13 @@ export function App() {
           <TripForm onPlan={showTrip} />
           <div ref={results} aria-live="polite">
             {trip && (
-              <RouteCards trip={trip} selectedId={selectedId} onSelect={select} />
+              <RouteCards
+                trip={trip}
+                selectedId={selectedId}
+                onSelect={select}
+                openCheckpoint={openCheckpoint}
+                onToggleCheckpoint={toggleCheckpoint}
+              />
             )}
           </div>
         </Stack>
@@ -81,6 +95,8 @@ export function App() {
               options={trip?.plan.options ?? NO_OPTIONS}
               selectedId={selectedId}
               onSelect={select}
+              openCheckpoint={openCheckpoint}
+              onOpenCheckpoint={setOpenCheckpoint}
             />
           </Suspense>
         </Box>

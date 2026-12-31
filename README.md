@@ -21,7 +21,7 @@ Ports: set `BACKEND_PORT`, `FRONTEND_PORT` or `E2E_PORT` to change them. Tests n
 ## Structure
 
 - `backend/risk`: risk rules and ranking, with no framework or network code
-- `backend/planner`: puts a trip plan together
+- `backend/planner`: puts a trip plan together: options, Checkpoints, timeline, forecast grid
 - `backend/providers`: routing, geocoding and weather clients
 - `backend/api`: endpoints and the shared error shape (`errors.py`)
 - `frontend/src/features`: one folder per part of the page

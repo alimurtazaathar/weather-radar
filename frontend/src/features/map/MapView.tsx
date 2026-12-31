@@ -9,11 +9,13 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
 import type { RouteOption } from "../../api/trips";
+import { RiskLegend } from "../risk/RiskLegend";
 import "./map.css";
 import {
   addRouteLayers,
   addRouteMarkers,
   fitRoutes,
+  showCheckpoints,
   showRoutes,
   styleRouteMarkers,
 } from "./routeLayers";
@@ -28,24 +30,40 @@ const CONTIGUOUS_US: LngLatBoundsLike = [
   [-66.9, 49.4],
 ];
 
+const ATTRIBUTION = [
+  "© TomTom",
+  '<a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>',
+];
+
 interface Props {
   /** Keep the same array between renders: a new one moves the map to fit it. */
   options: RouteOption[];
   selectedId: number | null;
   onSelect: (id: number) => void;
+  /** An index into the selected route's Checkpoints. */
+  openCheckpoint: number | null;
+  onOpenCheckpoint: (index: number) => void;
 }
 
-export default function MapView({ options, selectedId, onSelect }: Props) {
+export default function MapView({
+  options,
+  selectedId,
+  onSelect,
+  openCheckpoint,
+  onOpenCheckpoint,
+}: Props) {
   const container = useRef<HTMLDivElement>(null);
   const markers = useRef(new Map<number, Marker>());
   const latestOnSelect = useRef(onSelect);
+  const latestOnOpenCheckpoint = useRef(onOpenCheckpoint);
   // Set once the style has loaded, so layers can be added.
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     latestOnSelect.current = onSelect;
-  }, [onSelect]);
+    latestOnOpenCheckpoint.current = onOpenCheckpoint;
+  }, [onSelect, onOpenCheckpoint]);
 
   useEffect(() => {
     if (!container.current) return;
@@ -56,7 +74,7 @@ export default function MapView({ options, selectedId, onSelect }: Props) {
         style: STYLE_URL,
         bounds: CONTIGUOUS_US,
         fitBoundsOptions: { padding: 16 },
-        attributionControl: { compact: false, customAttribution: "© TomTom" },
+        attributionControl: { compact: false, customAttribution: ATTRIBUTION },
       });
     } catch {
       setFailed(true); // The browser has no WebGL.
@@ -68,7 +86,11 @@ export default function MapView({ options, selectedId, onSelect }: Props) {
       if (!created.isStyleLoaded() && !created.getStyle()) setFailed(true);
     });
     created.once("style.load", () => {
-      addRouteLayers(created, (id) => latestOnSelect.current(id));
+      addRouteLayers(
+        created,
+        (id) => latestOnSelect.current(id),
+        (index) => latestOnOpenCheckpoint.current(index),
+      );
       setMap(created);
     });
     return () => {
@@ -93,6 +115,12 @@ export default function MapView({ options, selectedId, onSelect }: Props) {
     styleRouteMarkers(markers.current, selectedId);
   }, [map, options, selectedId]);
 
+  useEffect(() => {
+    if (!map) return;
+    const selected = options.find(({ id }) => id === selectedId);
+    showCheckpoints(map, selected?.checkpoints ?? [], openCheckpoint);
+  }, [map, options, selectedId, openCheckpoint]);
+
   return (
     <Box
       component="section"
@@ -100,6 +128,7 @@ export default function MapView({ options, selectedId, onSelect }: Props) {
       sx={{ position: "relative", height: "100%" }}
     >
       <Box ref={container} sx={{ height: "100%" }} />
+      {options.length > 0 && <RiskLegend />}
       {failed && (
         <Alert
           severity="error"

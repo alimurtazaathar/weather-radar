@@ -31,5 +31,20 @@ export function formatDuration(seconds: number): string {
 }
 
 export function formatMiles(miles: number): string {
+  if (miles > 0 && miles < 1) return "<1 mi";
   return `${Math.round(miles).toLocaleString("en-US")} mi`;
+}
+
+/** Rounds down, so a value just under a Risk Level's limit never looks like it. */
+export function formatAmount(
+  value: number | null,
+  unit: string,
+  maximumFractionDigits: number,
+): string {
+  if (value === null) return "Unknown";
+  const amount = value.toLocaleString("en-US", {
+    maximumFractionDigits,
+    roundingMode: "floor",
+  });
+  return `${amount} ${unit}`;
 }

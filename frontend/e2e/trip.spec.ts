@@ -87,6 +87,108 @@ test("plans a trip and highlights a route from its card or the map", async ({
   await expect(cards.nth(1)).toHaveAttribute("aria-pressed", "false");
 });
 
+test("recommends a route and shows miles at each Risk Level", async ({ page }) => {
+  await page.route("**/api/v1/trips", (route) => route.fulfill({ json: trip }));
+  await fillTrip(page);
+  await page.getByRole("button", { name: "Find routes" }).click();
+
+  const cards = page
+    .getByRole("region", { name: "Route Options" })
+    .getByRole("button", { name: "Route" });
+  await expect(cards.nth(2)).toContainText("Recommended");
+  await expect(cards.nth(2)).toContainText(
+    "25.0 fewer Severe or Unknown miles than the next-best route; 1 h 48 min longer than the fastest",
+  );
+  await expect(page.getByText("Recommended")).toHaveCount(1);
+  await expect(page.getByText("Safest choice: Route 3")).toBeVisible();
+  await expect(cards.nth(0)).toContainText(
+    /Low\s*113 mi\s*Moderate\s*26 mi\s*High\s*50 mi\s*Severe\s*0 mi\s*No Travel\s*50 mi/,
+  );
+  await expect(cards.nth(0)).toContainText(
+    "No Travel: miles 113 to 163, Fri, Jan 1, 10:33 AM CST to Fri, Jan 1, 11:13 AM CST",
+  );
+  await expect(cards.nth(1)).toContainText(/Unknown\s*50 mi/);
+
+  const legend = page.getByRole("list", { name: "Risk Levels" });
+  await expect(legend.getByRole("listitem")).toHaveText([
+    "Low",
+    "Moderate",
+    "High",
+    "Severe",
+    "No Travel",
+    "Unknown",
+  ]);
+  await expect(page.getByText("Weather data by Open-Meteo.com")).toBeVisible();
+});
+
+test("opens a Checkpoint with its forecast and the reason for its level", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/trips", (route) => route.fulfill({ json: trip }));
+  await fillTrip(page);
+  await page.getByRole("button", { name: "Find routes" }).click();
+  await page.getByRole("heading", { name: "Route 1" }).click();
+
+  const checkpoints = page.getByRole("list", { name: "Checkpoints on Route 1" });
+  await expect(checkpoints.getByRole("listitem")).toHaveCount(11);
+  const stormy = checkpoints.getByRole("listitem").filter({ hasText: "Mile 125" });
+  await stormy.getByRole("button").click();
+
+  await expect(stormy.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+  await expect(stormy).toContainText("Fri, Jan 1, 10:43 AM CST");
+  await expect(stormy).toContainText("No Travel");
+  await expect(stormy).toContainText(
+    "Wind of 45 mph or more with a Load over 30,000 lb",
+  );
+  await expect(stormy).toContainText(/Wind\s*47\.2 mph/);
+  await expect(stormy).toContainText(/Gusts\s*61\.5 mph/);
+  await expect(stormy).toContainText(/Rain\s*0 in\/hr/);
+  await expect(stormy).toContainText(/Snow\s*0 in\/hr/);
+  await expect(stormy).toContainText("Dangerous gusts");
+
+  // Only one is open at a time.
+  await checkpoints.getByRole("button", { name: "Mile 100" }).click();
+  await expect(stormy.getByRole("button")).toHaveAttribute("aria-expanded", "false");
+
+  await page.getByRole("heading", { name: "Route 2" }).click();
+  const missing = page
+    .getByRole("list", { name: "Checkpoints on Route 2" })
+    .getByRole("listitem")
+    .filter({ hasText: "Mile 100" });
+  await missing.getByRole("button").click();
+  await expect(missing).toContainText("Forecast unavailable");
+  await expect(missing).toContainText(/Wind\s*Unknown/);
+});
+
+test("warns against departing when every route has No Travel miles", async ({
+  page,
+}) => {
+  const [first] = trip.options;
+  await page.route("**/api/v1/trips", (route) =>
+    route.fulfill({
+      json: {
+        ...trip,
+        options: [first, { ...first, id: 2 }, { ...first, id: 3 }],
+        recommendation: {
+          option_id: 2,
+          safe_to_depart: false,
+          reason: "12.5 fewer No Travel miles than the next-best route",
+        },
+      },
+    }),
+  );
+  await fillTrip(page);
+  await page.getByRole("button", { name: "Find routes" }).click();
+
+  const warning = page.getByRole("alert").filter({ hasText: "Don't depart" });
+  await expect(warning).toContainText("Route 2 is the least dangerous");
+  await expect(warning).toContainText("Miles 113 to 163");
+  await expect(warning).toContainText("10:33 AM CST");
+  await expect(warning).toContainText("49 CFR 392.14");
+  await expect(page.getByText("Recommended")).toHaveCount(0);
+  await expect(page.getByText("Least dangerous", { exact: true })).toHaveCount(1);
+});
+
 test("sends edited trip details", async ({ page }) => {
   await page.route("**/api/v1/trips", (route) => route.fulfill({ json: trip }));
   await fillTrip(page);
@@ -149,7 +251,7 @@ test("offers a retry when routing fails", async ({ page }) => {
   await page.getByRole("button", { name: "Retry" }).click();
 
   await expect(page.getByRole("heading", { name: "Route 3" })).toBeVisible();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText("Truck routing is down.")).toHaveCount(0);
 });
 
 test("offers another search when suggestions fail", async ({ page }) => {

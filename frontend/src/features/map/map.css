@@ -3,7 +3,7 @@
   height: 28px;
   border: 2px solid #04101f;
   border-radius: 50%;
-  background: #2dd4bf;
+  background: #e2e8f0;
   color: #04101f;
   font:
     700 14px / 1 Roboto,
@@ -14,12 +14,12 @@
 }
 
 .route-marker.faded {
-  background: #4b6a7c;
+  background: #64748b;
 }
 
 .route-marker[aria-pressed="true"] {
   z-index: 1;
-  border-color: #fff;
+  border-color: #2dd4bf;
 }
 
 .route-marker:focus-visible {

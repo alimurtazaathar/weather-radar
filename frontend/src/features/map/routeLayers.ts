@@ -6,15 +6,29 @@ import {
   type Map as MapLibreMap,
   Marker,
 } from "maplibre-gl";
-import type { RouteOption } from "../../api/trips";
+import type { Checkpoint, RouteOption } from "../../api/trips";
+import { LEVELS, levelOf, UNKNOWN } from "../risk/levels";
 
 const SOURCE = "routes";
 const HIT_LAYER = "routes-hit";
+const CHECKPOINTS = "checkpoints";
 const FADED_OPACITY = 0.3;
 
-export function addRouteLayers(map: MapLibreMap, onSelect: (id: number) => void) {
+const LEVEL_COLOR = [
+  "match",
+  ["get", "level"],
+  ...LEVELS.flatMap(({ id, color }) => [id, color]),
+  UNKNOWN.color,
+] as unknown as ExpressionSpecification;
+
+export function addRouteLayers(
+  map: MapLibreMap,
+  onSelect: (id: number) => void,
+  onOpenCheckpoint: (index: number) => void,
+) {
   const beforeId = firstLabelLayer(map);
   map.addSource(SOURCE, { type: "geojson", data: collection([], null) });
+  map.addSource(CHECKPOINTS, { type: "geojson", data: checkpointDots([], null) });
   const opacity = ifFaded(FADED_OPACITY, 1);
   const layout = {
     "line-cap": "round",
@@ -41,11 +55,28 @@ export function addRouteLayers(map: MapLibreMap, onSelect: (id: number) => void)
       id: "routes-line",
       type: "line",
       source: SOURCE,
+      filter: ["!=", ["get", "level"], UNKNOWN.id],
       layout,
       paint: {
-        "line-color": "#2dd4bf",
+        "line-color": LEVEL_COLOR,
         "line-width": 4.5,
         "line-opacity": opacity,
+      },
+    },
+    beforeId,
+  );
+  map.addLayer(
+    {
+      id: "routes-line-unknown",
+      type: "line",
+      source: SOURCE,
+      filter: ["==", ["get", "level"], UNKNOWN.id],
+      layout: { "line-join": "round", "line-sort-key": ifFaded(0, 1) },
+      paint: {
+        "line-color": UNKNOWN.color,
+        "line-width": 4.5,
+        "line-opacity": opacity,
+        "line-dasharray": [1.5, 1],
       },
     },
     beforeId,
@@ -57,9 +88,43 @@ export function addRouteLayers(map: MapLibreMap, onSelect: (id: number) => void)
     source: SOURCE,
     paint: { "line-width": 24, "line-opacity": 0 },
   });
-  map.on("click", HIT_LAYER, ({ features }) => {
-    const id = features?.[0]?.properties.id;
-    if (typeof id === "number") onSelect(id);
+  map.addLayer({
+    id: CHECKPOINTS,
+    type: "circle",
+    source: CHECKPOINTS,
+    layout: { "circle-sort-key": ["case", ["get", "open"], 1, 0] },
+    paint: {
+      "circle-color": LEVEL_COLOR,
+      // Small when zoomed out, where many sit close together.
+      "circle-radius": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        4,
+        ["case", ["get", "open"], 8, 3.5],
+        7,
+        ["case", ["get", "open"], 10, 6.5],
+      ],
+      "circle-stroke-color": ["case", ["get", "open"], "#ffffff", "#04101f"],
+      "circle-stroke-width": ["case", ["get", "open"], 3, 1.5],
+    },
+  });
+  map.on("click", ({ point }) => {
+    // Checkpoints lie on the routes, so they come first. The box suits fingertips.
+    const reach = 8;
+    const [checkpoint] = map.queryRenderedFeatures(
+      [
+        [point.x - reach, point.y - reach],
+        [point.x + reach, point.y + reach],
+      ],
+      { layers: [CHECKPOINTS] },
+    );
+    if (checkpoint) {
+      onOpenCheckpoint(Number(checkpoint.properties.index));
+      return;
+    }
+    const [route] = map.queryRenderedFeatures(point, { layers: [HIT_LAYER] });
+    if (route) onSelect(Number(route.properties.id));
   });
   map.on("mouseenter", HIT_LAYER, () => {
     map.getCanvas().style.cursor = "pointer";
@@ -77,10 +142,24 @@ export function showRoutes(
   map.getSource<GeoJSONSource>(SOURCE)?.setData(collection(options, selectedId));
 }
 
+export function showCheckpoints(
+  map: MapLibreMap,
+  checkpoints: Checkpoint[],
+  open: number | null,
+) {
+  map.getSource<GeoJSONSource>(CHECKPOINTS)?.setData(checkpointDots(checkpoints, open));
+}
+
 export function fitRoutes(map: MapLibreMap, options: RouteOption[]) {
   const bounds = new LngLatBounds();
   for (const { shape } of options) for (const point of shape) bounds.extend(point);
-  if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 48 });
+  if (bounds.isEmpty()) return;
+  // The legend covers the left side, or the top of a phone's narrow map.
+  const narrow = map.getContainer().clientWidth < 600;
+  const padding = narrow
+    ? { top: 76, right: 24, bottom: 36, left: 24 }
+    : { top: 48, right: 48, bottom: 48, left: 120 };
+  map.fitBounds(bounds, { padding });
 }
 
 /** A numbered button on each route, linking it to its card. */
@@ -130,10 +209,46 @@ function collection(
 ): FeatureCollection {
   return {
     type: "FeatureCollection",
-    features: options.map(({ id, shape }) => ({
+    features: options.flatMap((option) =>
+      stretchesByLevel(option).map(({ level, first, last }) => ({
+        type: "Feature",
+        properties: {
+          id: option.id,
+          level,
+          faded: selectedId !== null && option.id !== selectedId,
+        },
+        geometry: {
+          type: "LineString",
+          coordinates: option.shape.slice(first, last + 1),
+        },
+      })),
+    ),
+  };
+}
+
+/** Joins neighbouring Segments of the same level into one line. */
+function stretchesByLevel({ checkpoints }: RouteOption) {
+  const stretches: { level: string; first: number; last: number }[] = [];
+  for (const checkpoint of checkpoints) {
+    const level = levelOf(checkpoint.level).id;
+    const [first, last] = checkpoint.shape_range;
+    const previous = stretches.at(-1);
+    if (previous?.level === level) previous.last = last;
+    else stretches.push({ level, first, last });
+  }
+  return stretches;
+}
+
+function checkpointDots(
+  checkpoints: Checkpoint[],
+  open: number | null,
+): FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: checkpoints.map(({ lon, lat, level }, index) => ({
       type: "Feature",
-      properties: { id, faded: selectedId !== null && id !== selectedId },
-      geometry: { type: "LineString", coordinates: shape },
+      properties: { index, level: levelOf(level).id, open: index === open },
+      geometry: { type: "Point", coordinates: [lon, lat] },
     })),
   };
 }

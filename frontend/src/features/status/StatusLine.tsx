@@ -21,7 +21,7 @@ export function StatusLine() {
   }, []);
 
   return (
-    <Typography role="status" variant="body2" color="text.secondary">
+    <Typography role="status" variant="body2" color="textSecondary">
       {text}
     </Typography>
   );
