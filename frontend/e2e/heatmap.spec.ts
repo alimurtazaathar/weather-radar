@@ -109,10 +109,7 @@ test("a truck stands still during a Rest Stop", async ({ page }) => {
   expect(after).toBeGreaterThan(late ?? 0);
 });
 
-test("switches between overall risk, wind, rain and snow", async ({
-  page,
-  isMobile,
-}) => {
+test("switches between overall risk, wind, rain and snow", async ({ page }) => {
   await plan(page);
   const shown = page.getByRole("group", { name: "Weather shown" });
   const map = page.getByRole("region", { name: "Map" }).locator("canvas");
@@ -131,7 +128,6 @@ test("switches between overall risk, wind, rain and snow", async ({
   expect(pictures.Wind).not.toEqual(pictures.Rain);
   // All are Low in both, except one Unknown cell.
   expect(pictures.Snow).not.toEqual(pictures.Rain);
-  if (isMobile) return;
   await shown.getByRole("button", { name: "Wind" }).click();
   await expect(legend("Wind").getByRole("listitem")).toHaveText([
     "Lowbelow 25 mph",
