@@ -8,7 +8,10 @@ import {
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
-import type { RouteOption } from "../../api/trips";
+import type { HeatmapLayer, RouteOption, TripPlan } from "../../api/trips";
+import { addCorridor } from "../heatmap/corridorLayer";
+import { TimeBar } from "../heatmap/TimeBar";
+import { addTrucks } from "../heatmap/trucks";
 import { RiskLegend } from "../risk/RiskLegend";
 import "./map.css";
 import {
@@ -35,9 +38,11 @@ const ATTRIBUTION = [
   '<a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>',
 ];
 
+const NO_OPTIONS: RouteOption[] = [];
+
 interface Props {
-  /** Keep the same array between renders: a new one moves the map to fit it. */
-  options: RouteOption[];
+  /** Keep the same plan between renders: a new one moves the map to fit it. */
+  plan: TripPlan | null;
   selectedId: number | null;
   onSelect: (id: number) => void;
   /** An index into the selected route's Checkpoints. */
@@ -46,12 +51,13 @@ interface Props {
 }
 
 export default function MapView({
-  options,
+  plan,
   selectedId,
   onSelect,
   openCheckpoint,
   onOpenCheckpoint,
 }: Props) {
+  const options = plan?.options ?? NO_OPTIONS;
   const container = useRef<HTMLDivElement>(null);
   const markers = useRef(new Map<number, Marker>());
   const latestOnSelect = useRef(onSelect);
@@ -59,6 +65,11 @@ export default function MapView({
   // Set once the style has loaded, so layers can be added.
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const [failed, setFailed] = useState(false);
+  const [layer, setLayer] = useState<HeatmapLayer>("risk");
+  // Read when the map repaints. Not state, so dragging the slider renders nothing here.
+  const shown = useRef({ layer, hour: 0 });
+  const trucks = useRef<ReturnType<typeof addTrucks> | null>(null);
+  const requestPaint = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     latestOnSelect.current = onSelect;
@@ -101,6 +112,7 @@ export default function MapView({
 
   useEffect(() => {
     if (!map) return;
+    map.resize(); // The slider has just taken some of its height.
     fitRoutes(map, options);
     const added = addRouteMarkers(map, options, (id) => latestOnSelect.current(id));
     markers.current = added;
@@ -110,9 +122,35 @@ export default function MapView({
   }, [map, options]);
 
   useEffect(() => {
+    if (!map || !plan) return;
+    const corridor = addCorridor(map, plan.heatmap);
+    const added = addTrucks(map, plan.options);
+    trucks.current = added;
+    let frame = 0;
+    function paint() {
+      frame = 0;
+      corridor.paint(shown.current.layer, shown.current.hour);
+      added.move(shown.current.hour);
+    }
+    // At most once for each frame, however many times the slider moves.
+    requestPaint.current = () => {
+      frame ||= requestAnimationFrame(paint);
+    };
+    shown.current.hour = 0;
+    paint();
+    return () => {
+      cancelAnimationFrame(frame);
+      requestPaint.current = null;
+      corridor.remove();
+      added.remove();
+    };
+  }, [map, plan]);
+
+  useEffect(() => {
     if (!map) return;
     showRoutes(map, options, selectedId);
     styleRouteMarkers(markers.current, selectedId);
+    trucks.current?.highlight(selectedId);
   }, [map, options, selectedId]);
 
   useEffect(() => {
@@ -121,21 +159,40 @@ export default function MapView({
     showCheckpoints(map, selected?.checkpoints ?? [], openCheckpoint);
   }, [map, options, selectedId, openCheckpoint]);
 
+  function changeLayer(next: HeatmapLayer) {
+    setLayer(next);
+    shown.current.layer = next;
+    requestPaint.current?.();
+  }
+
   return (
-    <Box
-      component="section"
-      aria-label="Map"
-      sx={{ position: "relative", height: "100%" }}
-    >
-      <Box ref={container} sx={{ height: "100%" }} />
-      {options.length > 0 && <RiskLegend />}
-      {failed && (
-        <Alert
-          severity="error"
-          sx={{ position: "absolute", top: 16, left: 16, right: 16 }}
-        >
-          The map couldn't load. Refresh the page to try again.
-        </Alert>
+    <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
+      <Box
+        component="section"
+        aria-label="Map"
+        sx={{ position: "relative", flex: 1, minHeight: 0 }}
+      >
+        <Box ref={container} sx={{ height: "100%" }} />
+        {plan && <RiskLegend layer={layer} ranges={plan.heatmap.legend} />}
+        {failed && (
+          <Alert
+            severity="error"
+            sx={{ position: "absolute", top: 16, left: 16, right: 16 }}
+          >
+            The map couldn't load. Refresh the page to try again.
+          </Alert>
+        )}
+      </Box>
+      {plan && (
+        <TimeBar
+          plan={plan}
+          layer={layer}
+          onLayerChange={changeLayer}
+          onHourChange={(hour) => {
+            shown.current.hour = hour;
+            requestPaint.current?.();
+          }}
+        />
       )}
     </Box>
   );

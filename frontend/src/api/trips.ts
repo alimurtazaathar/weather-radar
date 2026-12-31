@@ -67,9 +67,30 @@ export interface RouteOption {
   /** UTC. */
   arrival: string;
   shape: [lon: number, lat: number][];
+  /** When the truck is at each point of the shape, in seconds from departure. */
+  shape_seconds: number[];
   risk: { miles: Record<RiskLevel | "unknown", number>; average: number };
   no_travel: { from: RoutePosition; to: RoutePosition }[];
   checkpoints: Checkpoint[];
+}
+
+export type Hazard = "wind" | "rain" | "snow";
+
+/** Overall risk, or one hazard. */
+export type HeatmapLayer = "risk" | Hazard;
+
+/** Weather across the Corridor for each hour from departure to 48 hours later. */
+export interface Heatmap {
+  cell_degrees: number;
+  /** Times `cell_degrees`, these are a cell's south and west edges. */
+  cells: [row: number, column: number][];
+  /**
+   * One string per cell with one character per hour: 0 for Low to 4 for No Travel,
+   * and - for Unknown.
+   */
+  levels: Record<HeatmapLayer, string[]>;
+  /** The values that get each level with this Load. Null when none do. */
+  legend: Record<Hazard, Record<RiskLevel, string | null>>;
 }
 
 export interface TripPlan {
@@ -85,6 +106,7 @@ export interface TripPlan {
     safe_to_depart: boolean;
     reason: string;
   };
+  heatmap: Heatmap;
 }
 
 export async function suggestPlaces(

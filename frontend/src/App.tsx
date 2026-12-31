@@ -1,14 +1,11 @@
 import { Box, Stack, Typography } from "@mui/material";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import type { RouteOption } from "./api/trips";
 import { RouteCards } from "./features/routes/RouteCards";
 import { StatusLine } from "./features/status/StatusLine";
 import { type PlannedTrip, TripForm } from "./features/trip/TripForm";
 
 // The map library is large, so the rest of the page doesn't wait for it.
 const MapView = lazy(() => import("./features/map/MapView"));
-
-const NO_OPTIONS: RouteOption[] = [];
 
 export function App() {
   const [trip, setTrip] = useState<PlannedTrip | null>(null);
@@ -92,7 +89,7 @@ export function App() {
         <Box sx={{ flex: { xs: "0 0 40%", md: 1 }, minWidth: 0 }}>
           <Suspense fallback={null}>
             <MapView
-              options={trip?.plan.options ?? NO_OPTIONS}
+              plan={trip?.plan ?? null}
               selectedId={selectedId}
               onSelect={select}
               openCheckpoint={openCheckpoint}
