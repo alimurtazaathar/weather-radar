@@ -60,9 +60,9 @@ def test_asks_only_for_cells_not_stored(api: APIClient, provider: Provider) -> N
 
     plan(api)
 
-    first, second = map(asked_locations, forecast_requests(provider))
-    assert second
-    assert not set(first) & set(second)
+    first, *later = map(asked_locations, forecast_requests(provider))
+    assert later
+    assert not set(first) & {place for places in later for place in places}
 
 
 def test_forecasts_expire_after_an_hour(

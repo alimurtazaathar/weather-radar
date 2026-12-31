@@ -3,7 +3,12 @@ import { expect, test } from "./fixtures";
 import houston from "./samples/places-houston.json" with { type: "json" };
 import trip from "./samples/trip-dallas-houston.json" with { type: "json" };
 
-test.use({ timezoneId: "Asia/Tokyo", locale: "en-US" });
+test.use({
+  timezoneId: "Asia/Tokyo",
+  locale: "en-US",
+  // The map jumps to the routes instead of flying, so only time moves the trucks.
+  contextOptions: { reducedMotion: "reduce" },
+});
 
 async function plan(page: Page, result: unknown = trip) {
   await page.clock.setFixedTime("2027-01-01T14:00:00Z");
