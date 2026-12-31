@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { answerTrips, choosePlace, expect, FAR_AWAY, openPage, test } from "./fixtures";
 import houston from "./samples/places-houston.json" with { type: "json" };
 import trip from "./samples/trip-dallas-houston.json" with { type: "json" };
 
@@ -14,26 +14,17 @@ const FAILED = {
   error: { code: "service_unavailable", message: "Truck routing is down.", fields: {} },
 };
 
-// Far from every tested zone, so a time shown in the browser's zone fails.
-test.use({ timezoneId: "Asia/Tokyo", locale: "en-US" });
+test.use(FAR_AWAY);
 
 test.beforeEach(async ({ page }) => {
-  await page.clock.setFixedTime("2027-01-01T14:00:00Z");
-  await page.route("**/api/v1/health", (route) =>
-    route.fulfill({ json: { status: "ok", database: "up" } }),
-  );
+  await openPage(page);
+  // Later routes win, so this also finds Dallas.
   await page.route("**/api/v1/places?*", (route) => {
     const query = new URL(route.request().url()).searchParams.get("q") ?? "";
     const places = "dallas".startsWith(query.toLowerCase()) ? [DALLAS] : houston.places;
     return route.fulfill({ json: { places } });
   });
-  await page.goto("/");
 });
-
-async function choosePlace(page: Page, field: string, text: string, name: string) {
-  await page.getByRole("combobox", { name: field }).pressSequentially(text);
-  await page.getByRole("option", { name, exact: true }).click();
-}
 
 async function fillTrip(page: Page) {
   await choosePlace(page, "Origin", "dallas", "Dallas, TX");
@@ -89,7 +80,7 @@ test("plans a trip and highlights a route from its card or the map", async ({
 });
 
 test("recommends a route and shows miles at each Risk Level", async ({ page }) => {
-  await page.route("**/api/v1/trips", (route) => route.fulfill({ json: trip }));
+  await answerTrips(page);
   await fillTrip(page);
   await page.getByRole("button", { name: "Find routes" }).click();
 
@@ -125,7 +116,7 @@ test("recommends a route and shows miles at each Risk Level", async ({ page }) =
 test("opens a Checkpoint with its forecast and the reason for its level", async ({
   page,
 }) => {
-  await page.route("**/api/v1/trips", (route) => route.fulfill({ json: trip }));
+  await answerTrips(page);
   await fillTrip(page);
   await page.getByRole("button", { name: "Find routes" }).click();
   await page.getByRole("heading", { name: "Route 1" }).click();
@@ -190,9 +181,7 @@ test("shows Rest Stops on the card, in the route's list and on the map", async (
     },
   ];
   const resting = { ...first, driving_seconds: 43200, rest_seconds: 37800, rest_stops };
-  await page.route("**/api/v1/trips", (route) =>
-    route.fulfill({ json: { ...trip, options: [resting, ...others] } }),
-  );
+  await answerTrips(page, { ...trip, options: [resting, ...others] });
   await fillTrip(page);
   await page.getByRole("button", { name: "Find routes" }).click();
 
@@ -228,19 +217,15 @@ test("warns against departing when every route has No Travel miles", async ({
   page,
 }) => {
   const [first] = trip.options;
-  await page.route("**/api/v1/trips", (route) =>
-    route.fulfill({
-      json: {
-        ...trip,
-        options: [first, { ...first, id: 2 }, { ...first, id: 3 }],
-        recommendation: {
-          option_id: 2,
-          safe_to_depart: false,
-          reason: "12.5 fewer No Travel miles than the next-best route",
-        },
-      },
-    }),
-  );
+  await answerTrips(page, {
+    ...trip,
+    options: [first, { ...first, id: 2 }, { ...first, id: 3 }],
+    recommendation: {
+      option_id: 2,
+      safe_to_depart: false,
+      reason: "12.5 fewer No Travel miles than the next-best route",
+    },
+  });
   await fillTrip(page);
   await page.getByRole("button", { name: "Find routes" }).click();
 
@@ -254,7 +239,7 @@ test("warns against departing when every route has No Travel miles", async ({
 });
 
 test("sends edited trip details", async ({ page }) => {
-  await page.route("**/api/v1/trips", (route) => route.fulfill({ json: trip }));
+  await answerTrips(page);
   await fillTrip(page);
   await page.getByLabel("Departure").fill("2027-01-03T06:30");
   await page.getByLabel("Empty truck (lb)").fill("33000");
@@ -343,7 +328,7 @@ test("a failed search leaves the rest of the form usable", async ({ page }) => {
         })
       : route.fallback(),
   );
-  await page.route("**/api/v1/trips", (route) => route.fulfill({ json: trip }));
+  await answerTrips(page);
   await page.getByRole("combobox", { name: "Origin" }).fill("dallas");
   await expect(page.getByText(limited)).toBeVisible();
 
@@ -371,9 +356,7 @@ test("changing a chosen place's text drops the choice", async ({ page }) => {
 test("says how many routes were found when fewer than three exist", async ({
   page,
 }) => {
-  await page.route("**/api/v1/trips", (route) =>
-    route.fulfill({ json: { ...trip, options: trip.options.slice(0, 2) } }),
-  );
+  await answerTrips(page, { ...trip, options: trip.options.slice(0, 2) });
   await fillTrip(page);
   await page.getByRole("button", { name: "Find routes" }).click();
 
@@ -385,9 +368,7 @@ test("labels generated routes", async ({ page }) => {
     ...option,
     generated: option.id === 3,
   }));
-  await page.route("**/api/v1/trips", (route) =>
-    route.fulfill({ json: { ...trip, options } }),
-  );
+  await answerTrips(page, { ...trip, options });
   await fillTrip(page);
   await page.getByRole("button", { name: "Find routes" }).click();
 

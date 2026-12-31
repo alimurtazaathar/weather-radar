@@ -1,34 +1,24 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import houston from "./samples/places-houston.json" with { type: "json" };
+import {
+  answerTrips,
+  expect,
+  FAR_AWAY,
+  findRoutes,
+  NO_MOTION,
+  openPage,
+  test,
+  timeSlider,
+} from "./fixtures";
 import trip from "./samples/trip-dallas-houston.json" with { type: "json" };
 
-test.use({
-  timezoneId: "Asia/Tokyo",
-  locale: "en-US",
-  // The map jumps to the routes instead of flying, so only time moves the trucks.
-  contextOptions: { reducedMotion: "reduce" },
-});
+test.use({ ...FAR_AWAY, ...NO_MOTION });
 
 async function plan(page: Page, result: unknown = trip) {
-  await page.clock.setFixedTime("2027-01-01T14:00:00Z");
-  await page.route("**/api/v1/health", (route) =>
-    route.fulfill({ json: { status: "ok", database: "up" } }),
-  );
-  await page.route("**/api/v1/places?*", (route) => route.fulfill({ json: houston }));
-  await page.route("**/api/v1/trips", (route) => route.fulfill({ json: result }));
-  await page.goto("/");
-  for (const field of ["Origin", "Destination"]) {
-    await page.getByRole("combobox", { name: field }).pressSequentially("houst");
-    await page.getByRole("option", { name: "Houston, TX", exact: true }).click();
-  }
-  await page.getByLabel("Load (lb)").fill("40,000");
-  await page.getByRole("button", { name: "Find routes" }).click();
-  await expect(slider(page)).toBeVisible();
+  await answerTrips(page, result);
+  await openPage(page);
+  await findRoutes(page);
+  await expect(timeSlider(page)).toBeVisible();
 }
-
-const slider = (page: Page) =>
-  page.getByRole("slider", { name: "Time after departure" });
 
 const truck = (page: Page, route: number) =>
   page.getByRole("img", { name: `Truck on Route ${route}` });
@@ -55,7 +45,7 @@ test("dragging the slider moves the trucks and time without any request", async 
   const bar = page.getByRole("region", { name: "Weather over time" });
   await expect(bar).toContainText("Fri, Jan 1, 9:00 AM CST");
   await expect(bar).toContainText("Forecast cells up to 35 mi wide");
-  await expect(slider(page)).toHaveAttribute("aria-valuemax", String(48 * 60));
+  await expect(timeSlider(page)).toHaveAttribute("aria-valuemax", String(48 * 60));
   const start = await truck(page, 1).boundingBox();
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
@@ -71,14 +61,17 @@ test("dragging the slider moves the trucks and time without any request", async 
 
 test("the keyboard moves the slider", async ({ page }) => {
   await plan(page);
-  await slider(page).focus();
+  await timeSlider(page).focus();
 
   await page.keyboard.press("ArrowRight");
-  await expect(slider(page)).toHaveAttribute("aria-valuetext", /9:10 AM CST/);
+  await expect(timeSlider(page)).toHaveAttribute("aria-valuetext", /9:10 AM CST/);
   await page.keyboard.press("PageUp");
-  await expect(slider(page)).toHaveAttribute("aria-valuetext", /12:10 PM CST/);
+  await expect(timeSlider(page)).toHaveAttribute("aria-valuetext", /12:10 PM CST/);
   await page.keyboard.press("End");
-  await expect(slider(page)).toHaveAttribute("aria-valuetext", /Sun, Jan 3, 9:00 AM/);
+  await expect(timeSlider(page)).toHaveAttribute(
+    "aria-valuetext",
+    /Sun, Jan 3, 9:00 AM/,
+  );
 });
 
 test("a truck stands still during a Rest Stop", async ({ page }) => {

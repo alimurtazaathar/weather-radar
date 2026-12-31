@@ -1,22 +1,20 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import houston from "./samples/places-houston.json" with { type: "json" };
-import trip from "./samples/trip-dallas-houston.json" with { type: "json" };
+import {
+  answerTrips,
+  expect,
+  FAR_AWAY,
+  findRoutes,
+  NO_MOTION,
+  openPage,
+  test,
+  timeSlider,
+} from "./fixtures";
 
-test.use({
-  timezoneId: "Asia/Tokyo",
-  locale: "en-US",
-  contextOptions: { reducedMotion: "reduce" },
-});
+test.use({ ...FAR_AWAY, ...NO_MOTION });
 
 test.beforeEach(async ({ page }) => {
-  await page.clock.setFixedTime("2027-01-01T14:00:00Z");
-  await page.route("**/api/v1/health", (route) =>
-    route.fulfill({ json: { status: "ok", database: "up" } }),
-  );
-  await page.route("**/api/v1/places?*", (route) => route.fulfill({ json: houston }));
-  await page.route("**/api/v1/trips", (route) => route.fulfill({ json: trip }));
-  await page.goto("/");
+  await answerTrips(page);
+  await openPage(page);
 });
 
 const cards = (page: Page) =>
@@ -24,18 +22,10 @@ const cards = (page: Page) =>
     .getByRole("region", { name: "Route Options" })
     .getByRole("button", { name: /^Route \d/ });
 
-const slider = (page: Page) =>
-  page.getByRole("slider", { name: "Time after departure" });
-
 test("plans a trip, opens a Checkpoint and drags through the weather", async ({
   page,
 }) => {
-  for (const field of ["Origin", "Destination"]) {
-    await page.getByRole("combobox", { name: field }).pressSequentially("houst");
-    await page.getByRole("option", { name: "Houston, TX", exact: true }).click();
-  }
-  await page.getByLabel("Load (lb)").fill("40000");
-  await page.getByRole("button", { name: "Find routes" }).click();
+  await findRoutes(page);
 
   await expect(cards(page)).toHaveCount(3);
   const map = page.getByRole("region", { name: "Map" });
@@ -48,7 +38,7 @@ test("plans a trip, opens a Checkpoint and drags through the weather", async ({
   await page.getByRole("button", { name: "Mile 125" }).click();
   await expect(page.getByText("Wind of 45 mph or more")).toBeVisible();
 
-  await slider(page).scrollIntoViewIfNeeded();
+  await timeSlider(page).scrollIntoViewIfNeeded();
   const track = await page.locator(".MuiSlider-root").boundingBox();
   if (!track) throw new Error("No slider");
   const y = track.y + track.height / 2;
@@ -119,12 +109,7 @@ test("nothing is wider than a small phone, and the map stays in view", async ({
 }) => {
   test.skip(!isMobile, "Only a phone scrolls the whole page.");
   await page.setViewportSize({ width: 360, height: 740 });
-  for (const field of ["Origin", "Destination"]) {
-    await page.getByRole("combobox", { name: field }).pressSequentially("houst");
-    await page.getByRole("option", { name: "Houston, TX", exact: true }).click();
-  }
-  await page.getByLabel("Load (lb)").fill("40000");
-  await page.getByRole("button", { name: "Find routes" }).click();
+  await findRoutes(page);
   await page
     .getByRole("group", { name: "Weather shown" })
     .getByRole("button", { name: "Wind" })
