@@ -8,6 +8,7 @@ input uses dotted names, such as `origin.lat`.
 
 import logging
 from collections.abc import Mapping
+from math import ceil
 from typing import Any
 
 from django.http import Http404, HttpRequest, JsonResponse
@@ -48,7 +49,8 @@ def exception_handler(exc: Exception, context: dict[str, Any]) -> Response | Non
     elif isinstance(exc, exceptions.ParseError):
         response.data = _body("invalid_input", "The request is not valid JSON.")
     elif isinstance(exc, exceptions.Throttled):
-        response.data = _body("rate_limited", "Too many requests. Try again shortly.")
+        when = _after(response.get("Retry-After"))
+        response.data = _body("rate_limited", f"Too many requests. Try again {when}.")
     elif isinstance(exc, exceptions.APIException):
         response.data = _body(str(exc.get_codes()), str(exc.detail))
     else:
@@ -64,6 +66,17 @@ def server_error(request: HttpRequest) -> JsonResponse:
     return JsonResponse(
         _body("internal_error", "Something went wrong. Try again."), status=500
     )
+
+
+def _after(retry_after: str | None) -> str:
+    if retry_after is None:
+        return "shortly"
+    seconds = int(retry_after)
+    if seconds > 3600:
+        return f"in {ceil(seconds / 3600)} hours"
+    if seconds > 60:
+        return f"in {ceil(seconds / 60)} minutes"
+    return f"in {seconds} seconds"
 
 
 def _body(code: str, message: str, fields: FieldErrors | None = None) -> dict[str, Any]:

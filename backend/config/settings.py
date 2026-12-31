@@ -9,7 +9,7 @@ ALLOWED_HOSTS = ["*"]
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
-INSTALLED_APPS = ["rest_framework", "api"]
+INSTALLED_APPS = ["rest_framework", "api", "store"]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -31,11 +31,20 @@ DATABASES = {
         "DISABLE_SERVER_SIDE_CURSORS": True,
         "OPTIONS": {
             "prepare_threshold": None,
-            "connect_timeout": 3,
+            # The lowest allowed. Each of the pooler's addresses is tried this long.
+            "connect_timeout": 2,
+            # Notices within seconds when the server is gone.
+            "keepalives_idle": 3,
+            "keepalives_interval": 1,
+            "keepalives_count": 2,
             "sslmode": "require",
         },
     }
 }
+
+# Client addresses are stored only as hashes made with this. Every server process needs
+# the same one, so it reuses a secret they already share.
+CLIENT_HASH_KEY = os.environ.get("DB_PASSWORD", "")
 
 TOMTOM_API_KEY = os.environ.get("TOMTOM_API_KEY", "")
 

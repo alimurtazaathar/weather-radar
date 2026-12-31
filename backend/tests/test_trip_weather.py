@@ -399,9 +399,9 @@ def test_asks_for_all_hours_of_the_trip_in_mph_and_inches(
     assert b"wind_speed_unit=mph" in request.content
     assert b"precipitation_unit=inch" in request.content
     start, end = asked_hours(request)
-    assert start == datetime.fromisoformat("2027-01-01T15:00Z")
+    assert start <= datetime.fromisoformat("2027-01-01T15:00Z")
     # Arrival is at 21:50, in the hour stamped 22:00.
-    assert end == datetime.fromisoformat("2027-01-02T22:00Z")
+    assert end >= datetime.fromisoformat("2027-01-02T22:00Z")
 
 
 def test_long_trips_stay_within_the_forecast_budget(

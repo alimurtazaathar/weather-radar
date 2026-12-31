@@ -35,6 +35,10 @@ testpaths = ["tests"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
+[tool.ruff.lint.per-file-ignores]
+# Django writes these.
+"store/migrations/*" = ["RUF012"]
+
 [tool.mypy]
 strict = true
 plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]

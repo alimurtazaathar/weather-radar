@@ -79,7 +79,12 @@ def test_malformed_json_is_invalid_input(api: APIClient) -> None:
 @pytest.mark.parametrize(
     ("url", "status", "code", "message"),
     [
-        ("/throttled", 429, "rate_limited", "Too many requests. Try again shortly."),
+        (
+            "/throttled",
+            429,
+            "rate_limited",
+            "Too many requests. Try again in 30 seconds.",
+        ),
         ("/unavailable", 503, "service_unavailable", "Routing is unavailable."),
         ("/broken", 500, "internal_error", "Something went wrong. Try again."),
         ("/api/v1/nothing-here", 404, "not_found", "Not found."),
