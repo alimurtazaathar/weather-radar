@@ -1,6 +1,6 @@
 """What the app needs from a truck routing service."""
 
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -46,6 +46,16 @@ class Route:
             Point(a.lat + (b.lat - a.lat) * share, a.lon + (b.lon - a.lon) * share),
             self.times_s[before] + (self.times_s[after] - self.times_s[before]) * share,
         )
+
+    def distance_after(self, driving_s: float) -> float:
+        """How far the truck is after this much driving time."""
+        after = bisect_left(self.times_s, driving_s)
+        after = min(max(after, 1), len(self.points) - 1)
+        before = after - 1
+        start, end = self.times_s[before], self.times_s[after]
+        share = (driving_s - start) / (end - start) if end > start else 0.0
+        from_m, to_m = self.distances_m[before], self.distances_m[after]
+        return from_m + (to_m - from_m) * share
 
 
 class RoutingProvider(Protocol):

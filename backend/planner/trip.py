@@ -14,7 +14,7 @@ from planner.options import (
     alternatives_to_request,
     choose_options,
 )
-from planner.timeline import Timeline
+from planner.timeline import RestStop, Timeline, required_rest_stops
 from planner.weather import conditions_at, start_of_hour
 from providers.geo import METERS_PER_MILE, Point
 from providers.routing import RoutingProvider
@@ -79,6 +79,17 @@ class PlannedOption:
     checkpoints: list[CheckpointResult]
     risk: RouteRisk
 
+    def rest_stops(self) -> list[tuple[Position, RestStop]]:
+        """Each Rest Stop, with its place and the time it starts."""
+        route = self.option.route
+        stops = []
+        for stop in self.timeline.rest_stops:
+            distance_m = route.distance_after(stop.driving_s)
+            point = route.position_at(distance_m).point
+            start = self.timeline.clock_at(stop.driving_s)
+            stops.append((Position(distance_m, point, start), stop))
+        return stops
+
     def no_travel_stretches(self) -> list[tuple[Position, Position]]:
         """Start and end of each unbroken run of No Travel Segments."""
         stretches = []
@@ -135,7 +146,12 @@ def _check_weather(
 ) -> list[PlannedOption]:
     timed = []
     for option in options:
-        timeline = Timeline(trip.departure, option.route.driving_s)
+        driving_s = option.route.driving_s
+        timeline = Timeline(
+            trip.departure,
+            driving_s,
+            required_rest_stops(driving_s) if trip.rest_stops else (),
+        )
         stops = [
             (checkpoint, _position(option, timeline, checkpoint.distance_m))
             for checkpoint in place_checkpoints(
