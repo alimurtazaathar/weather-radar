@@ -9,6 +9,7 @@ from planner.options import doubles_back
 from planner.time_zones import us_time_zone
 from providers.errors import NoRouteFound, ProviderUnavailable
 from providers.geo import Point
+from providers.http import Deadline
 from providers.routing import Route
 
 logger = logging.getLogger(__name__)
@@ -19,22 +20,29 @@ _POSITIONS = (1 / 3, 2 / 3)
 _SIDES = (1, -1)
 # How far to the side, as a share of the straight line between the trip's ends.
 _OFFSET = 0.2
-_TIME_LIMIT_S = 10
+# Coast to coast, a request takes about 5 seconds, or twice that when repeated.
+_LONGEST_WAIT_S = 20
+# Three tries of 15 seconds and the waits between them.
+_FORECASTS_NEED_S = 50
 
 
 def extra_routes(
-    fastest: Route, route_through: Callable[[Point], Route]
+    fastest: Route, route_through: Callable[[Point], Route], deadline: Deadline
 ) -> list[Route]:
     """Whatever arrives in time and doesn't double back.
 
-    Failed requests are left out, never raised.
+    Failed requests are left out, never raised. None are made if the forecasts will need
+    all the time that is left.
     """
+    time_limit_s = min(_LONGEST_WAIT_S, deadline.remaining_s() - _FORECASTS_NEED_S)
+    if time_limit_s <= 0:
+        return []
     points = [point for point in _offset_points(fastest) if us_time_zone(point)]
     if not points:
         return []
     executor = ThreadPoolExecutor(max_workers=len(points))
     requests = [executor.submit(route_through, point) for point in points]
-    done, late = wait(requests, timeout=_TIME_LIMIT_S)
+    done, late = wait(requests, timeout=time_limit_s)
     # Late requests end by themselves. Waiting for them would hold up the trip.
     executor.shutdown(wait=False, cancel_futures=True)
     found = [r.result() for r in requests if r in done and _succeeded(r)]

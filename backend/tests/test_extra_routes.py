@@ -11,7 +11,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from planner import extra_routes
-from tests.conftest import Provider, sample
+from tests.conftest import Clock, Provider, sample
 from tests.test_trips import ROUTING, driving_hours, made_up_route, plan
 
 THROUGH = "circle("
@@ -189,7 +189,7 @@ def test_the_trip_succeeds_when_every_extra_request_fails(
 def test_does_not_wait_long_for_extra_routes(
     api: APIClient, provider: Provider, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(extra_routes, "_TIME_LIMIT_S", 0.3)
+    monkeypatch.setattr(extra_routes, "_LONGEST_WAIT_S", 0.3)
     provider.answer(ROUTING, {"routes": [QUICKEST]})
     release = threading.Event()
 
@@ -209,3 +209,41 @@ def test_does_not_wait_long_for_extra_routes(
 
     assert waited < 3
     assert driving_hours(response) == [2, 2.5, 2.5]
+
+
+def test_waits_for_a_slow_extra_route_when_there_is_time(
+    api: APIClient, provider: Provider, clock: Clock
+) -> None:
+    provider.answer(ROUTING, {"routes": [QUICKEST]})
+
+    def route(east: float, north: float) -> dict[str, Any] | None:
+        if north < 0 or east > 50:
+            return None
+        clock.skip(seconds=15)
+        return past(east, north, 2.5)
+
+    answer_through(provider, route)
+
+    assert driving_hours(plan(api)) == [2, 2.5]
+
+
+def test_leaves_time_for_the_forecasts_after_slow_routing(
+    api: APIClient, provider: Provider, clock: Clock
+) -> None:
+    answers = [
+        (39, httpx.Response(200, json={"routes": [QUICKEST]})),
+        (14, httpx.Response(503, json={})),
+    ]
+
+    def slow(_: httpx.Request) -> httpx.Response:
+        seconds, response = answers.pop()
+        clock.skip(seconds=seconds)
+        return response
+
+    provider.answers[ROUTING] = slow
+    answer_through(provider, lambda east, north: past(east, north, 2.5))
+
+    response = plan(api)
+
+    assert driving_hours(response) == [2]
+    assert requests_through(provider) == []

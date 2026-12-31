@@ -24,6 +24,7 @@ from planner.options import (
 from planner.timeline import RestStop, Timeline, required_rest_stops
 from planner.weather import conditions_at, start_of_hour
 from providers.geo import METERS_PER_MILE, Point
+from providers.http import Deadline
 from providers.routing import RoutingProvider
 from providers.weather import HOUR, WeatherProvider
 from risk import (
@@ -122,7 +123,10 @@ class TripPlan:
 
 
 def plan_trip(
-    trip: Trip, routing: RoutingProvider, weather: WeatherProvider
+    trip: Trip,
+    routing: RoutingProvider,
+    weather: WeatherProvider,
+    deadline: Deadline,
 ) -> TripPlan:
     """Raises NoRouteFound, ProviderUnavailable or ForecastUnavailable."""
     routes = routing.truck_routes(
@@ -143,6 +147,7 @@ def plan_trip(
                 departure=trip.departure,
                 total_weight_lb=trip.total_weight_lb,
             ),
+            deadline,
         )
         options = choose_options(routes, extra)
     planned, corridor = _check_weather(trip, options, weather)

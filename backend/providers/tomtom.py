@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 _BASE_URL = "https://api.tomtom.com"
 _KG_PER_LB = 0.45359237
 _ROUTING_TIMEOUT_S = 40
-_ROUTE_THROUGH_TIMEOUT_S = 10
+_ROUTE_THROUGH_TIMEOUT_S = 20
 _SEARCH_TIMEOUT_S = 8
 # A slower failure isn't retried, to leave time for the forecasts.
 _RETRY_WITHIN_S = 15

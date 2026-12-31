@@ -71,6 +71,7 @@ def trips(request: Request) -> Response:
             trip.validated_data,
             _tomtom(deadline),
             StoredForecasts(OpenMeteo(deadline)),
+            deadline,
         )
     except NoRouteFound:
         raise NoRoute from None
