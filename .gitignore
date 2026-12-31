@@ -1,0 +1,6 @@
+.env
+.env.*
+!.env.example
+RESEARCH.md
+supabase/.temp/
+fs-assessment-spotter.pdf
