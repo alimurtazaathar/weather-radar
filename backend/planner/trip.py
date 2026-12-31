@@ -3,7 +3,13 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from planner.options import RouteOption, alternatives_to_request, choose_options
+from planner.extra_routes import extra_routes
+from planner.options import (
+    WANTED,
+    RouteOption,
+    alternatives_to_request,
+    choose_options,
+)
 from providers.geo import Point
 from providers.routing import RoutingProvider
 
@@ -44,12 +50,25 @@ def plan_trip(trip: Trip, routing: RoutingProvider) -> TripPlan:
         total_weight_lb=trip.total_weight_lb,
         alternatives=alternatives_to_request(trip.origin, trip.destination),
     )
+    options = choose_options(routes)
+    if len(options) < WANTED:
+        extra = extra_routes(
+            options[0].route,
+            lambda point: routing.truck_route_through(
+                point,
+                trip.origin,
+                trip.destination,
+                departure=trip.departure,
+                total_weight_lb=trip.total_weight_lb,
+            ),
+        )
+        options = choose_options(routes, extra)
     return TripPlan(
         trip,
         [
             PlannedOption(
                 option, trip.departure + timedelta(seconds=option.route.driving_s)
             )
-            for option in choose_options(routes)
+            for option in options
         ],
     )
