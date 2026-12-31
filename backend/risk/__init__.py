@@ -1,3 +1,4 @@
+from risk.ranking import Recommendation, RouteRisk, Segment, recommend, summarize
 from risk.rules import (
     Assessment,
     Conditions,
@@ -15,9 +16,14 @@ __all__ = [
     "Conditions",
     "GustWarning",
     "Hazard",
+    "Recommendation",
     "RiskLevel",
+    "RouteRisk",
+    "Segment",
     "assess",
     "gust_warning",
     "hazard_level",
+    "recommend",
+    "summarize",
     "worst_level",
 ]
