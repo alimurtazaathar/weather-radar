@@ -6,7 +6,7 @@
       "root": "backend/",
       "entrypoint": "config.wsgi:application",
       "functions": {
-        "**/*.py": { "maxDuration": 60, "excludeFiles": "tests/**" }
+        "**/*.py": { "maxDuration": 300, "excludeFiles": "tests/**" }
       }
     }
   },

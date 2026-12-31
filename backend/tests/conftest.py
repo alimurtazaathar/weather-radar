@@ -1,4 +1,5 @@
 import json
+import time
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -59,6 +60,7 @@ def provider(monkeypatch: pytest.MonkeyPatch) -> Provider:
         "handle_request",
         lambda _, request: provider.handle(request),
     )
+    monkeypatch.setattr(time, "sleep", lambda _: None)  # Retries don't wait.
     return provider
 
 

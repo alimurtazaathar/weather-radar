@@ -9,6 +9,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from tests.conftest import Provider, sample
+from tests.weather import FORECAST, forecast
 
 ROUTING = "/routing/1/calculateRoute/"
 DALLAS = {"lat": 32.7763, "lon": -96.7969}
@@ -19,6 +20,11 @@ MIAMI = {"lat": 25.7743, "lon": -80.1937}
 SEATTLE = {"lat": 47.6062, "lon": -122.3321}
 
 pytestmark = pytest.mark.usefixtures("now")
+
+
+@pytest.fixture(autouse=True)
+def calm_weather(provider: Provider) -> None:
+    provider.answers[FORECAST] = forecast()
 
 
 def plan(api: APIClient, **changes: Any) -> Any:
@@ -85,7 +91,16 @@ def test_offers_three_options_quickest_first(
     assert body["origin"] == {**CHICAGO, "time_zone": "America/Chicago"}
     assert body["destination"] == {**DENVER, "time_zone": "America/Denver"}
     summaries = [
-        {key: value for key, value in option.items() if key != "shape"}
+        {
+            key: option[key]
+            for key in (
+                "id",
+                "long_detour",
+                "distance_miles",
+                "driving_seconds",
+                "arrival",
+            )
+        }
         for option in body["options"]
     ]
     # The arrival is the provider's own: 21:48:06 in Denver.
@@ -198,7 +213,11 @@ def test_asks_for_fewer_alternatives_on_very_long_trips(
     plan(api)
     plan(api, origin=SEATTLE, destination=MIAMI)
 
-    asked = [request.url.params["maxAlternatives"] for request in provider.requests]
+    asked = [
+        request.url.params["maxAlternatives"]
+        for request in provider.requests
+        if ROUTING in request.url.path
+    ]
     assert asked == ["5", "3"]
 
 

@@ -4,8 +4,31 @@ from collections.abc import Sequence
 from math import cos, radians
 
 from providers.geo import Point
+from providers.routing import Route
 
 _METERS_PER_DEGREE = 111_195
+
+
+def simplified_shape(
+    route: Route, tolerance_m: float, breaks_m: Sequence[float]
+) -> tuple[list[Point], list[int]]:
+    """The route's shape with a point added at each break, and those points' indexes.
+
+    Breaks are distances from the origin, in order, inside the route.
+    """
+    line = [
+        (route.distances_m[i], route.points[i])
+        for i in simplify(route.points, tolerance_m)
+    ]
+    shape: list[Point] = []
+    indexes: list[int] = []
+    for distance_m, point in line:
+        while len(indexes) < len(breaks_m) and breaks_m[len(indexes)] < distance_m:
+            added = route.position_at(breaks_m[len(indexes)]).point
+            indexes.append(len(shape))
+            shape.append(added)
+        shape.append(point)
+    return shape, indexes
 
 
 def simplify(points: Sequence[Point], tolerance_m: float) -> list[int]:

@@ -1,16 +1,18 @@
 """The JSON a trip is planned from, and the JSON it becomes."""
 
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from django.utils import timezone
 from rest_framework import serializers
 
-from planner.shapes import simplify
-from planner.time_zones import us_time_zone
-from planner.trip import PlannedOption, Trip, TripPlan
+from planner.shapes import simplified_shape
+from planner.time_zones import time_zone_at, us_time_zone
+from planner.trip import CheckpointResult, PlannedOption, Position, Trip, TripPlan
 from providers.geo import METERS_PER_MILE, Point, distance_m
+from risk import RiskLevel, RouteRisk
 
 MAX_TOTAL_WEIGHT_LB = 80_000
 DEFAULT_EMPTY_WEIGHT_LB = 35_000
@@ -91,22 +93,91 @@ def trip_response(plan: TripPlan) -> dict[str, Any]:
             {"id": index, **_option(option)}
             for index, option in enumerate(plan.options, start=1)
         ],
+        "recommendation": {
+            "option_id": plan.recommendation.best + 1,
+            "safe_to_depart": plan.recommendation.safe_to_depart,
+            "reason": plan.recommendation.reason,
+        },
     }
 
 
 def _option(planned: PlannedOption) -> dict[str, Any]:
     route = planned.option.route
+    checkpoints = planned.checkpoints
+    shape, breaks = simplified_shape(
+        route,
+        _SHAPE_TOLERANCE_M,
+        [c.checkpoint.segment_end_m for c in checkpoints[:-1]],
+    )
+    edges = [0, *breaks, len(shape) - 1]
     return {
         "long_detour": planned.option.long_detour,
-        "distance_miles": round(route.distance_m / METERS_PER_MILE, 2),
+        "distance_miles": _miles(route.distance_m),
         "driving_seconds": round(route.driving_s),
-        "arrival": _utc(planned.arrival),
+        "arrival": _utc(planned.timeline.arrival),
         # [lon, lat], as maps expect.
-        "shape": [
-            [round(route.points[i].lon, 5), round(route.points[i].lat, 5)]
-            for i in simplify(route.points, _SHAPE_TOLERANCE_M)
+        "shape": [[round(point.lon, 5), round(point.lat, 5)] for point in shape],
+        "risk": _risk(planned.risk),
+        "no_travel": [
+            {"from": _position(start), "to": _position(end)}
+            for start, end in planned.no_travel_stretches()
+        ],
+        "checkpoints": [
+            {**_checkpoint(checkpoint), "shape_range": shape_range}
+            for checkpoint, shape_range in zip(
+                checkpoints, pairwise(edges), strict=True
+            )
         ],
     }
+
+
+def _risk(risk: RouteRisk) -> dict[str, Any]:
+    miles = {_level(level): round(miles, 2) for level, miles in risk.miles.items()}
+    return {
+        "miles": {**miles, "unknown": round(risk.unknown_miles, 2)},
+        "average": round(risk.average_risk, 2),
+    }
+
+
+def _checkpoint(result: CheckpointResult) -> dict[str, Any]:
+    conditions, assessment = result.conditions, result.assessment
+    at = _position(result.position)
+    return {
+        "mile": at["mile"],
+        "segment_miles": _miles(result.checkpoint.segment_m),
+        "lat": round(result.position.point.lat, 5),
+        "lon": round(result.position.point.lon, 5),
+        "arrival": at["time"],
+        "time_zone": at["time_zone"],
+        "wind_mph": _amount(conditions.wind_mph),
+        "gust_mph": _amount(conditions.gust_mph),
+        "rain_in": _amount(conditions.rain_in),
+        "snow_in": _amount(conditions.snow_in),
+        # None is Unknown.
+        "level": None if assessment.level is None else _level(assessment.level),
+        "reason": assessment.reason,
+        "gust_warning": assessment.gust_warning,
+    }
+
+
+def _position(position: Position) -> dict[str, Any]:
+    return {
+        "mile": _miles(position.distance_m),
+        "time": _utc(position.time),
+        "time_zone": time_zone_at(position.point).key,
+    }
+
+
+def _level(level: RiskLevel) -> str:
+    return level.name.lower()
+
+
+def _miles(meters: float) -> float:
+    return round(meters / METERS_PER_MILE, 2)
+
+
+def _amount(value: float | None) -> float | None:
+    return None if value is None else round(value, 3)
 
 
 def _place(point: Point) -> dict[str, Any]:

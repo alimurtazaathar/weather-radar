@@ -10,8 +10,9 @@ from rest_framework.response import Response
 from api.errors import NoRoute, ServiceUnavailable
 from api.trips import TripRequest, trip_response
 from planner.time_zones import us_time_zone
-from planner.trip import plan_trip
+from planner.trip import ForecastUnavailable, plan_trip
 from providers.errors import NoRouteFound, ProviderUnavailable
+from providers.open_meteo import OpenMeteo
 from providers.tomtom import TomTom
 
 logger = logging.getLogger(__name__)
@@ -72,11 +73,16 @@ def trips(request: Request) -> Response:
     trip = TripRequest(data=request.data)
     trip.is_valid(raise_exception=True)
     try:
-        plan = plan_trip(trip.validated_data, _tomtom())
+        plan = plan_trip(trip.validated_data, _tomtom(), OpenMeteo())
     except NoRouteFound:
         raise NoRoute from None
     except ProviderUnavailable:
         raise ServiceUnavailable("Truck routing is unavailable. Try again.") from None
+    except ForecastUnavailable:
+        raise ServiceUnavailable(
+            "Weather forecasts are unavailable, so no route can be recommended. "
+            "Try again shortly."
+        ) from None
     return Response(trip_response(plan))
 
 

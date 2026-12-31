@@ -1,11 +1,37 @@
 """Puts a trip plan together."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from itertools import groupby
 
+from planner.checkpoints import Checkpoint, place_checkpoints
+from planner.grid import Cell, Grid, finest_grid
 from planner.options import RouteOption, alternatives_to_request, choose_options
-from providers.geo import Point
+from planner.timeline import Timeline
+from planner.weather import conditions_at, start_of_hour
+from providers.geo import METERS_PER_MILE, Point
 from providers.routing import RoutingProvider
+from providers.weather import HOUR, WeatherProvider
+from risk import (
+    Assessment,
+    Conditions,
+    Recommendation,
+    RiskLevel,
+    RouteRisk,
+    Segment,
+    assess,
+    recommend,
+    summarize,
+)
+
+# Forecasts reach 14 days ahead and departures 7. The provider refuses a request that
+# goes further, so the end of an extremely slow trip stays Unknown instead.
+_FORECAST_REACH = timedelta(days=7)
+
+
+class ForecastUnavailable(Exception):
+    """No Checkpoint of any Route Option has a usable forecast."""
 
 
 @dataclass(frozen=True)
@@ -24,19 +50,56 @@ class Trip:
 
 
 @dataclass(frozen=True)
+class Position:
+    """A place on a Route Option and when the truck is there."""
+
+    distance_m: float
+    point: Point
+    time: datetime
+
+
+@dataclass(frozen=True)
+class CheckpointResult:
+    checkpoint: Checkpoint
+    position: Position
+    conditions: Conditions
+    assessment: Assessment
+
+
+@dataclass(frozen=True)
 class PlannedOption:
     option: RouteOption
-    arrival: datetime
+    timeline: Timeline
+    checkpoints: list[CheckpointResult]
+    risk: RouteRisk
+
+    def no_travel_stretches(self) -> list[tuple[Position, Position]]:
+        """Start and end of each unbroken run of No Travel Segments."""
+        stretches = []
+        for level, group in groupby(self.checkpoints, lambda c: c.assessment.level):
+            if level is RiskLevel.NO_TRAVEL:
+                run = [result.checkpoint for result in group]
+                start, end = run[0].segment_start_m, run[-1].segment_end_m
+                stretches.append(
+                    (
+                        _position(self.option, self.timeline, start),
+                        _position(self.option, self.timeline, end),
+                    )
+                )
+        return stretches
 
 
 @dataclass(frozen=True)
 class TripPlan:
     trip: Trip
     options: list[PlannedOption]
+    recommendation: Recommendation
 
 
-def plan_trip(trip: Trip, routing: RoutingProvider) -> TripPlan:
-    """Raises NoRouteFound or ProviderUnavailable."""
+def plan_trip(
+    trip: Trip, routing: RoutingProvider, weather: WeatherProvider
+) -> TripPlan:
+    """Raises NoRouteFound, ProviderUnavailable or ForecastUnavailable."""
     routes = routing.truck_routes(
         trip.origin,
         trip.destination,
@@ -44,12 +107,62 @@ def plan_trip(trip: Trip, routing: RoutingProvider) -> TripPlan:
         total_weight_lb=trip.total_weight_lb,
         alternatives=alternatives_to_request(trip.origin, trip.destination),
     )
-    return TripPlan(
-        trip,
-        [
-            PlannedOption(
-                option, trip.departure + timedelta(seconds=option.route.driving_s)
+    options = _check_weather(trip, choose_options(routes), weather)
+    return TripPlan(trip, options, recommend([option.risk for option in options]))
+
+
+def _check_weather(
+    trip: Trip, options: Sequence[RouteOption], weather: WeatherProvider
+) -> list[PlannedOption]:
+    timed = []
+    for option in options:
+        timeline = Timeline(trip.departure, option.route.driving_s)
+        stops = [
+            (checkpoint, _position(option, timeline, checkpoint.distance_m))
+            for checkpoint in place_checkpoints(
+                option.route.distance_m, trip.checkpoint_interval_miles
             )
-            for option in choose_options(routes)
-        ],
+        ]
+        timed.append((option, timeline, stops))
+    points = [position.point for _, _, stops in timed for _, position in stops]
+
+    def cells_needed(grid: Grid) -> list[Cell]:
+        return list(dict.fromkeys(map(grid.cell_at, points)))
+
+    grid = finest_grid(cells_needed)
+    last = min(
+        max(timeline.arrival for _, timeline, _ in timed),
+        trip.departure + _FORECAST_REACH - HOUR,
     )
+    forecasts = weather.forecasts(
+        [grid.center(cell) for cell in cells_needed(grid)],
+        start_of_hour(trip.departure),
+        start_of_hour(last) + HOUR,
+    )
+
+    def result(checkpoint: Checkpoint, position: Position) -> CheckpointResult:
+        center = grid.center(grid.cell_at(position.point))
+        conditions = conditions_at(forecasts.get(center), position.time)
+        return CheckpointResult(
+            checkpoint, position, conditions, assess(conditions, trip.load_lb)
+        )
+
+    planned = []
+    for option, timeline, stops in timed:
+        checkpoints = [result(*stop) for stop in stops]
+        segments = [
+            Segment(c.checkpoint.segment_m / METERS_PER_MILE, c.assessment.level)
+            for c in checkpoints
+        ]
+        risk = summarize(segments, timeline.travel_time)
+        planned.append(PlannedOption(option, timeline, checkpoints, risk))
+    if all(
+        c.assessment.level is None for option in planned for c in option.checkpoints
+    ):
+        raise ForecastUnavailable
+    return planned
+
+
+def _position(option: RouteOption, timeline: Timeline, distance_m: float) -> Position:
+    place = option.route.position_at(distance_m)
+    return Position(distance_m, place.point, timeline.clock_at(place.driving_s))

@@ -23,9 +23,14 @@ _CONTIGUOUS_US_GROUPS = (
 )
 
 
+def time_zone_at(point: Point) -> ZoneInfo:
+    """Covers everywhere, as routes can pass through Canada."""
+    return ZoneInfo(get_tz(point.lon, point.lat) or "UTC")
+
+
 def us_time_zone(point: Point) -> ZoneInfo | None:
     """The time zone at this point, or None outside the contiguous US."""
-    name = get_tz(point.lon, point.lat)
-    if name in _CONTIGUOUS_US or name.startswith(_CONTIGUOUS_US_GROUPS):
-        return ZoneInfo(name)
+    zone = time_zone_at(point)
+    if zone.key in _CONTIGUOUS_US or zone.key.startswith(_CONTIGUOUS_US_GROUPS):
+        return zone
     return None
