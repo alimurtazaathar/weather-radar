@@ -1,6 +1,6 @@
 """Puts a trip plan together."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from itertools import groupby
@@ -14,7 +14,7 @@ from planner.corridor import (
     points_along,
 )
 from planner.extra_routes import extra_routes
-from planner.grid import finest_grid
+from planner.grid import Cell, Grid, finest_grid
 from planner.options import (
     WANTED,
     RouteOption,
@@ -25,8 +25,8 @@ from planner.timeline import RestStop, Timeline, required_rest_stops
 from planner.weather import conditions_at
 from providers.geo import METERS_PER_MILE, Point
 from providers.http import Deadline
-from providers.routing import RoutingProvider
-from providers.weather import HOUR, WeatherProvider, start_of_hour
+from providers.routing import RouteRequest, RoutingProvider
+from providers.weather import HOUR, HourlyForecast, WeatherProvider, start_of_hour
 from risk import (
     Assessment,
     Conditions,
@@ -59,8 +59,13 @@ class Trip:
     rest_stops: bool
 
     @property
-    def total_weight_lb(self) -> int:
-        return self.load_lb + self.empty_weight_lb
+    def route_request(self) -> RouteRequest:
+        return RouteRequest(
+            self.origin,
+            self.destination,
+            self.departure,
+            total_weight_lb=self.load_lb + self.empty_weight_lb,
+        )
 
 
 @dataclass(frozen=True)
@@ -70,6 +75,27 @@ class Position:
     distance_m: float
     point: Point
     time: datetime
+
+
+@dataclass(frozen=True)
+class TimedOption:
+    """A Route Option with the time at each Checkpoint, before its weather is known."""
+
+    option: RouteOption
+    timeline: Timeline
+    checkpoints: list[tuple[Checkpoint, Position]]
+
+
+@dataclass(frozen=True)
+class CorridorWeather:
+    grid: Grid
+    cells: Sequence[Cell]
+    forecasts: Mapping[Point, HourlyForecast]
+    """By the center of each cell. Those that could not be fetched are left out."""
+
+    def conditions(self, position: Position) -> Conditions:
+        center = self.grid.center(self.grid.cell_at(position.point))
+        return conditions_at(self.forecasts.get(center), position.time)
 
 
 @dataclass(frozen=True)
@@ -129,58 +155,68 @@ def plan_trip(
     deadline: Deadline,
 ) -> TripPlan:
     """Raises NoRouteFound, ProviderUnavailable or ForecastUnavailable."""
+    request = trip.route_request
     routes = routing.truck_routes(
-        trip.origin,
-        trip.destination,
-        departure=trip.departure,
-        total_weight_lb=trip.total_weight_lb,
-        alternatives=routes_to_request(trip.origin, trip.destination),
+        request, alternatives=routes_to_request(trip.origin, trip.destination)
     )
     options = choose_options(routes)
     if len(options) < WANTED:
         extra = extra_routes(
             options[0].route,
-            lambda point: routing.truck_route_through(
-                point,
-                trip.origin,
-                trip.destination,
-                departure=trip.departure,
-                total_weight_lb=trip.total_weight_lb,
-            ),
+            lambda point: routing.truck_route_through(point, request),
             deadline,
         )
         options = choose_options(routes, extra)
-    planned, corridor = _check_weather(trip, options, weather)
-    best = recommend([option.risk for option in planned])
-    return TripPlan(trip, planned, best, corridor)
-
-
-def _check_weather(
-    trip: Trip, options: Sequence[RouteOption], weather: WeatherProvider
-) -> tuple[list[PlannedOption], Heatmap]:
-    timed = []
-    for option in options:
-        driving_s = option.route.driving_s
-        timeline = Timeline(
+    timed = [_timed(trip, option) for option in options]
+    corridor = _corridor_weather(trip, timed, weather)
+    planned = [_rated(option, corridor, trip.load_lb) for option in timed]
+    if not any(
+        c.conditions.any_known() for option in planned for c in option.checkpoints
+    ):
+        raise ForecastUnavailable
+    return TripPlan(
+        trip,
+        planned,
+        recommend([option.risk for option in planned]),
+        heatmap(
+            corridor.grid,
+            corridor.cells,
+            corridor.forecasts,
             trip.departure,
-            driving_s,
-            required_rest_stops(driving_s) if trip.rest_stops else (),
-        )
-        checkpoints = [
-            (checkpoint, _position(option, timeline, checkpoint.distance_m))
-            for checkpoint in place_checkpoints(
-                option.route.distance_m, trip.checkpoint_interval_miles
-            )
-        ]
-        timed.append((option, timeline, checkpoints))
+            trip.load_lb,
+        ),
+    )
+
+
+def _timed(trip: Trip, option: RouteOption) -> TimedOption:
+    driving_s = option.route.driving_s
+    timeline = Timeline(
+        trip.departure,
+        driving_s,
+        required_rest_stops(driving_s) if trip.rest_stops else (),
+    )
+    checkpoints = place_checkpoints(
+        option.route.distance_m, trip.checkpoint_interval_miles
+    )
+    return TimedOption(
+        option,
+        timeline,
+        [(c, _position(option, timeline, c.distance_m)) for c in checkpoints],
+    )
+
+
+def _corridor_weather(
+    trip: Trip, options: Sequence[TimedOption], weather: WeatherProvider
+) -> CorridorWeather:
+    """Forecasts for the heatmap's hours and until the last arrival."""
     # Checkpoints lie on the routes, so the Corridor's cells hold them all.
-    points = [point for option in options for point in points_along(option.route)]
+    points = [point for timed in options for point in points_along(timed.option.route)]
     grid = finest_grid(lambda grid: corridor_cells(grid, points))
     cells = corridor_cells(grid, points)
     last = min(
         max(
             trip.departure + HEATMAP_REACH,
-            *(timeline.arrival for _, timeline, _ in timed),
+            *(timed.timeline.arrival for timed in options),
         ),
         trip.departure + _FORECAST_REACH - HOUR,
     )
@@ -189,28 +225,26 @@ def _check_weather(
         start_of_hour(trip.departure),
         start_of_hour(last) + HOUR,
     )
+    return CorridorWeather(grid, cells, forecasts)
 
-    def result(checkpoint: Checkpoint, position: Position) -> CheckpointResult:
-        center = grid.center(grid.cell_at(position.point))
-        conditions = conditions_at(forecasts.get(center), position.time)
-        return CheckpointResult(
-            checkpoint, position, conditions, assess(conditions, trip.load_lb)
+
+def _rated(
+    timed: TimedOption, corridor: CorridorWeather, load_lb: int
+) -> PlannedOption:
+    checkpoints = []
+    for checkpoint, position in timed.checkpoints:
+        conditions = corridor.conditions(position)
+        checkpoints.append(
+            CheckpointResult(
+                checkpoint, position, conditions, assess(conditions, load_lb)
+            )
         )
-
-    planned = []
-    for option, timeline, places in timed:
-        results = [result(*place) for place in places]
-        segments = [
-            Segment(c.checkpoint.segment_m / METERS_PER_MILE, c.assessment.level)
-            for c in results
-        ]
-        risk = summarize(segments, timeline.travel_time)
-        planned.append(PlannedOption(option, timeline, results, risk))
-    if not any(
-        c.conditions.any_known() for option in planned for c in option.checkpoints
-    ):
-        raise ForecastUnavailable
-    return planned, heatmap(grid, cells, forecasts, trip.departure, trip.load_lb)
+    segments = [
+        Segment(c.checkpoint.segment_m / METERS_PER_MILE, c.assessment.level)
+        for c in checkpoints
+    ]
+    risk = summarize(segments, timed.timeline.travel_time)
+    return PlannedOption(timed.option, timed.timeline, checkpoints, risk)
 
 
 def _position(option: RouteOption, timeline: Timeline, distance_m: float) -> Position:

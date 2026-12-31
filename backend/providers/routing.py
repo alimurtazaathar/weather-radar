@@ -59,31 +59,23 @@ class Route:
         return from_m + (to_m - from_m) * share
 
 
+@dataclass(frozen=True)
+class RouteRequest:
+    origin: Point
+    destination: Point
+    departure: datetime
+    total_weight_lb: int
+
+
 class RoutingProvider(Protocol):
-    def truck_routes(
-        self,
-        origin: Point,
-        destination: Point,
-        *,
-        departure: datetime,
-        total_weight_lb: int,
-        alternatives: int,
-    ) -> list[Route]:
+    def truck_routes(self, request: RouteRequest, *, alternatives: int) -> list[Route]:
         """The best route and up to `alternatives` others, in no set order.
 
         Raises NoRouteFound or ProviderUnavailable.
         """
         ...
 
-    def truck_route_through(
-        self,
-        point: Point,
-        origin: Point,
-        destination: Point,
-        *,
-        departure: datetime,
-        total_weight_lb: int,
-    ) -> Route:
+    def truck_route_through(self, point: Point, request: RouteRequest) -> Route:
         """The best route that passes near the point.
 
         Raises NoRouteFound or ProviderUnavailable.

@@ -4,7 +4,7 @@ import logging
 import time
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC
 from itertools import pairwise
 from typing import Any
 from urllib.parse import quote
@@ -15,7 +15,7 @@ from providers.errors import NoRouteFound, ProviderUnavailable
 from providers.geo import Point, distance_m
 from providers.geocoding import Place
 from providers.http import Deadline, fetch
-from providers.routing import Route
+from providers.routing import Route, RouteRequest
 
 logger = logging.getLogger(__name__)
 
@@ -40,62 +40,43 @@ class TomTom:
         self._api_key = api_key
         self._deadline = deadline
 
-    def truck_routes(
-        self,
-        origin: Point,
-        destination: Point,
-        *,
-        departure: datetime,
-        total_weight_lb: int,
-        alternatives: int,
-    ) -> list[Route]:
+    def truck_routes(self, request: RouteRequest, *, alternatives: int) -> list[Route]:
         return self._truck_routes(
-            [_place(origin), _place(destination)],
-            departure=departure,
-            total_weight_lb=total_weight_lb,
+            request,
             alternatives=alternatives,
             timeout_s=_ROUTING_TIMEOUT_S,
         )
 
-    def truck_route_through(
-        self,
-        point: Point,
-        origin: Point,
-        destination: Point,
-        *,
-        departure: datetime,
-        total_weight_lb: int,
-    ) -> Route:
+    def truck_route_through(self, point: Point, request: RouteRequest) -> Route:
         # A circle lets the truck pass near the point. An exact place would force a stop
         # there, often down a side road and back.
-        radius_m = round(distance_m(origin, destination) * _PASS_WITHIN)
-        near = f"circle({_place(point)},{radius_m})"
+        straight_m = distance_m(request.origin, request.destination)
+        near = f"circle({_place(point)},{round(straight_m * _PASS_WITHIN)})"
         return self._truck_routes(
-            [_place(origin), near, _place(destination)],
-            departure=departure,
-            total_weight_lb=total_weight_lb,
+            request,
+            near,
             alternatives=0,
             timeout_s=_ROUTE_THROUGH_TIMEOUT_S,
         )[0]
 
     def _truck_routes(
         self,
-        places: Sequence[str],
-        *,
-        departure: datetime,
-        total_weight_lb: int,
+        request: RouteRequest,
+        *through: str,
         alternatives: int,
         timeout_s: float,
     ) -> list[Route]:
+        places = [_place(request.origin), *through, _place(request.destination)]
+        departure = request.departure.astimezone(UTC)
         data = self._get(
             f"/routing/1/calculateRoute/{':'.join(places)}/json",
             {
                 "travelMode": "truck",
                 "vehicleCommercial": "true",
-                "vehicleWeight": round(total_weight_lb * _KG_PER_LB),
+                "vehicleWeight": round(request.total_weight_lb * _KG_PER_LB),
                 "routeType": "fastest",
                 "traffic": "true",
-                "departAt": departure.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "departAt": departure.strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "maxAlternatives": alternatives,
                 "routeRepresentation": "encodedPolyline",
                 "extendedRouteRepresentation": ["distance", "travelTime"],
