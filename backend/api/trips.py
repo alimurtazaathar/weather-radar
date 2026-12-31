@@ -79,7 +79,11 @@ class TripRequest(serializers.Serializer[Any]):
 
 
 def _to_utc(local: datetime, zone: ZoneInfo | None, now: datetime) -> datetime:
-    utc = local.replace(tzinfo=zone).astimezone(UTC)
+    try:
+        utc = local.replace(tzinfo=zone).astimezone(UTC)
+    except OverflowError:
+        # The last hours of the year 9999 are in the year 10000 in UTC.
+        return datetime.max.replace(tzinfo=UTC)
     if utc < now - _LATE_BY:
         # When clocks go back an hour repeats. The second one may still be ahead.
         utc = local.replace(tzinfo=zone, fold=1).astimezone(UTC)

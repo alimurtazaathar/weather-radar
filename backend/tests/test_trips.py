@@ -240,6 +240,9 @@ def test_asks_for_fewer_alternatives_on_very_long_trips(
         ({"departure": "2027-01-01T09:00Z"}, "departure", "wrong format"),
         ({"departure": "2027-01-01T07:49"}, "departure", "has passed"),
         ({"departure": "2027-01-08T08:01"}, "departure", "within 7 days"),
+        # The first and last times that can be written.
+        ({"departure": "0001-01-01T00:00"}, "departure", "has passed"),
+        ({"departure": "9999-12-31T23:00"}, "departure", "within 7 days"),
     ],
 )
 def test_invalid_input_is_explained_on_its_field(
