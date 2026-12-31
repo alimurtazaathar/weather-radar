@@ -188,6 +188,21 @@ test("says how many routes were found when fewer than three exist", async ({
   await expect(page.getByText("Only 2 distinct routes found")).toBeVisible();
 });
 
+test("labels generated routes", async ({ page }) => {
+  const options = trip.options.map((option) => ({
+    ...option,
+    generated: option.id === 3,
+  }));
+  await page.route("**/api/v1/trips", (route) =>
+    route.fulfill({ json: { ...trip, options } }),
+  );
+  await fillTrip(page);
+  await page.getByRole("button", { name: "Find routes" }).click();
+
+  await expect(page.getByRole("button", { name: /^Route 3.*Generated/ })).toBeVisible();
+  await expect(page.getByText("Generated")).toHaveCount(1);
+});
+
 test("searches once after typing stops", async ({ page }) => {
   const searches: string[] = [];
   page.on("request", (request) => {

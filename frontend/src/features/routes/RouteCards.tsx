@@ -77,6 +77,9 @@ function RouteCard({ option, timeZone, selected, faded, onSelect }: CardProps) {
           {option.long_detour && (
             <Chip size="small" color="warning" variant="outlined" label="Long Detour" />
           )}
+          {option.generated && (
+            <Chip size="small" variant="outlined" label="Generated" />
+          )}
         </Stack>
         <Typography>
           {formatDuration(option.driving_seconds)} ·{" "}
