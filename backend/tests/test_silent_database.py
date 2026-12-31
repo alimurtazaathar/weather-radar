@@ -19,7 +19,8 @@ from tests.test_trips import made_up_route, plan
 pytestmark = pytest.mark.usefixtures("now", "calm_weather")
 
 # Real time, as the wait is on a real socket.
-LONGEST_WAIT_S = 4
+TIME_LIMIT_S = 0.5
+LONGEST_WAIT_S = 2
 
 
 class SilentDatabase:
@@ -96,6 +97,11 @@ def silent_database(
     connections["default"].close()
     connections["default"] = usual
     database.stop()
+
+
+@pytest.fixture(autouse=True)
+def short_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("store.database._TIME_LIMIT_S", TIME_LIMIT_S)
 
 
 @pytest.fixture(autouse=True)
