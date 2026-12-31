@@ -18,8 +18,8 @@ from planner.grid import finest_grid
 from planner.options import (
     WANTED,
     RouteOption,
-    routes_to_request,
     choose_options,
+    routes_to_request,
 )
 from planner.timeline import RestStop, Timeline, required_rest_stops
 from planner.weather import conditions_at
