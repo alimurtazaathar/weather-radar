@@ -158,8 +158,8 @@ export function fitRoutes(map: MapLibreMap, options: RouteOption[]) {
   // The legend covers a large map's left side. Truck markers need room above.
   const narrow = map.getContainer().clientWidth < 600;
   const padding = narrow
-    ? { top: 76, right: 24, bottom: 36, left: 24 }
-    : { top: 76, right: 48, bottom: 48, left: 120 };
+    ? { top: 96, right: 24, bottom: 36, left: 24 }
+    : { top: 96, right: 48, bottom: 48, left: 120 };
   map.fitBounds(bounds, { padding });
 }
 
