@@ -1,0 +1,288 @@
+{
+ "summary": {
+  "query": "houst",
+  "queryType": "NON_NEAR",
+  "queryTime": 28,
+  "numResults": 6,
+  "offset": 0,
+  "totalResults": 100,
+  "fuzzyLevel": 1,
+  "queryIntent": []
+ },
+ "results": [
+  {
+   "type": "Geography",
+   "id": "Gi9henYHQhF2h52gUabgTA",
+   "score": 2.728379488,
+   "entityType": "Municipality",
+   "address": {
+    "municipality": "Houston",
+    "countrySubdivision": "TX",
+    "countrySubdivisionName": "Texas",
+    "countrySubdivisionCode": "TX",
+    "countryCode": "US",
+    "country": "United States",
+    "countryCodeISO3": "USA",
+    "freeformAddress": "Houston, TX"
+   },
+   "position": {
+    "lat": 29.760803,
+    "lon": -95.369506
+   },
+   "viewport": {
+    "topLeftPoint": {
+     "lat": 30.15476,
+     "lon": -95.86702
+    },
+    "btmRightPoint": {
+     "lat": 29.51616,
+     "lon": -95.01192
+    }
+   },
+   "boundingBox": {
+    "topLeftPoint": {
+     "lat": 30.15476,
+     "lon": -95.867017
+    },
+    "btmRightPoint": {
+     "lat": 29.516157,
+     "lon": -95.011921
+    }
+   },
+   "dataSources": {
+    "geometry": {
+     "id": "ddd26f5e-0f08-48a2-830a-1bf6cbfc5321"
+    }
+   }
+  },
+  {
+   "type": "Geography",
+   "id": "T935aQd_royUu3dc7hIEDQ",
+   "score": 2.4262599945,
+   "entityType": "Municipality",
+   "address": {
+    "municipality": "Houston",
+    "countrySecondarySubdivision": "Chickasaw",
+    "countrySubdivision": "MS",
+    "countrySubdivisionName": "Mississippi",
+    "countrySubdivisionCode": "MS",
+    "countryCode": "US",
+    "country": "United States",
+    "countryCodeISO3": "USA",
+    "freeformAddress": "Houston, MS"
+   },
+   "position": {
+    "lat": 33.896753,
+    "lon": -88.999096
+   },
+   "viewport": {
+    "topLeftPoint": {
+     "lat": 34.02141,
+     "lon": -89.13825
+    },
+    "btmRightPoint": {
+     "lat": 33.78109,
+     "lon": -88.74605
+    }
+   },
+   "boundingBox": {
+    "topLeftPoint": {
+     "lat": 34.021411,
+     "lon": -89.138253
+    },
+    "btmRightPoint": {
+     "lat": 33.78109,
+     "lon": -88.746048
+    }
+   },
+   "dataSources": {
+    "geometry": {
+     "id": "0000554d-5300-3c00-0000-000059686400"
+    }
+   }
+  },
+  {
+   "type": "Geography",
+   "id": "A0ZyQTSUFf431u9k-1vTKg",
+   "score": 2.4190740585,
+   "entityType": "Municipality",
+   "address": {
+    "municipality": "Houston",
+    "countrySubdivision": "OH",
+    "countrySubdivisionName": "Ohio",
+    "countrySubdivisionCode": "OH",
+    "countryCode": "US",
+    "country": "United States",
+    "countryCodeISO3": "USA",
+    "freeformAddress": "Houston, OH"
+   },
+   "position": {
+    "lat": 40.24803,
+    "lon": -84.330814
+   },
+   "viewport": {
+    "topLeftPoint": {
+     "lat": 40.29399,
+     "lon": -84.41076
+    },
+    "btmRightPoint": {
+     "lat": 40.19758,
+     "lon": -84.27143
+    }
+   },
+   "boundingBox": {
+    "topLeftPoint": {
+     "lat": 40.293989,
+     "lon": -84.410765
+    },
+    "btmRightPoint": {
+     "lat": 40.197585,
+     "lon": -84.271426
+    }
+   },
+   "dataSources": {
+    "geometry": {
+     "id": "0000554f-3200-3c00-0000-00004daa34d5"
+    }
+   }
+  },
+  {
+   "type": "Geography",
+   "id": "pgeGJ0pf81l_26L0Bofdhg",
+   "score": 2.4188191891,
+   "entityType": "Municipality",
+   "address": {
+    "municipality": "Houston",
+    "countrySecondarySubdivision": "Winston",
+    "countrySubdivision": "AL",
+    "countrySubdivisionName": "Alabama",
+    "countrySubdivisionCode": "AL",
+    "countryCode": "US",
+    "country": "United States",
+    "countryCodeISO3": "USA",
+    "freeformAddress": "Houston, AL"
+   },
+   "position": {
+    "lat": 34.198232,
+    "lon": -87.298595
+   },
+   "viewport": {
+    "topLeftPoint": {
+     "lat": 34.30083,
+     "lon": -87.39923
+    },
+    "btmRightPoint": {
+     "lat": 34.06686,
+     "lon": -87.20429
+    }
+   },
+   "boundingBox": {
+    "topLeftPoint": {
+     "lat": 34.30083,
+     "lon": -87.399233
+    },
+    "btmRightPoint": {
+     "lat": 34.066864,
+     "lon": -87.204291
+    }
+   },
+   "dataSources": {
+    "geometry": {
+     "id": "00005541-4c00-3c00-0000-00004d7c702c"
+    }
+   }
+  },
+  {
+   "type": "Geography",
+   "id": "ST5hGv7ei2JGOIShXQSCGg",
+   "score": 2.4186730385,
+   "entityType": "Municipality",
+   "address": {
+    "municipality": "Houston",
+    "countrySecondarySubdivision": "Texas",
+    "countrySubdivision": "MO",
+    "countrySubdivisionName": "Missouri",
+    "countrySubdivisionCode": "MO",
+    "countryCode": "US",
+    "country": "United States",
+    "countryCodeISO3": "USA",
+    "freeformAddress": "Houston, MO"
+   },
+   "position": {
+    "lat": 37.321263,
+    "lon": -91.957798
+   },
+   "viewport": {
+    "topLeftPoint": {
+     "lat": 37.34373,
+     "lon": -91.98088
+    },
+    "btmRightPoint": {
+     "lat": 37.29453,
+     "lon": -91.9309
+    }
+   },
+   "boundingBox": {
+    "topLeftPoint": {
+     "lat": 37.343727,
+     "lon": -91.980877
+    },
+    "btmRightPoint": {
+     "lat": 37.294533,
+     "lon": -91.930897
+    }
+   },
+   "dataSources": {
+    "geometry": {
+     "id": "0000554d-3600-3c00-0000-0000596a9754"
+    }
+   }
+  },
+  {
+   "type": "Geography",
+   "id": "rF15yp_ahFPzA8rPhBMx6w",
+   "score": 2.4176697731,
+   "entityType": "Municipality",
+   "address": {
+    "municipality": "Houston",
+    "countrySecondarySubdivision": "Perry",
+    "countrySubdivision": "AR",
+    "countrySubdivisionName": "Arkansas",
+    "countrySubdivisionCode": "AR",
+    "countryCode": "US",
+    "country": "United States",
+    "countryCodeISO3": "USA",
+    "freeformAddress": "Houston, AR"
+   },
+   "position": {
+    "lat": 35.034479,
+    "lon": -92.69563
+   },
+   "viewport": {
+    "topLeftPoint": {
+     "lat": 35.11147,
+     "lon": -92.75234
+    },
+    "btmRightPoint": {
+     "lat": 34.98203,
+     "lon": -92.62055
+    }
+   },
+   "boundingBox": {
+    "topLeftPoint": {
+     "lat": 35.111466,
+     "lon": -92.752335
+    },
+    "btmRightPoint": {
+     "lat": 34.982027,
+     "lon": -92.620549
+    }
+   },
+   "dataSources": {
+    "geometry": {
+     "id": "00005541-5200-3c00-0000-00005969a325"
+    }
+   }
+  }
+ ]
+}

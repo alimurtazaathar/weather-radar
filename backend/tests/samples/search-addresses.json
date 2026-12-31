@@ -1,0 +1,286 @@
+{
+ "summary": {
+  "query": "1600 pennsylvania ave washi",
+  "queryType": "NON_NEAR",
+  "queryTime": 68,
+  "numResults": 6,
+  "offset": 0,
+  "totalResults": 100,
+  "fuzzyLevel": 1,
+  "queryIntent": []
+ },
+ "results": [
+  {
+   "type": "Point Address",
+   "id": "CGLFyrm95_Zz3qajqOcGZQ",
+   "score": 8.0990953445,
+   "address": {
+    "streetNumber": "1600",
+    "streetName": "Pennsylvania Avenue Northwest",
+    "municipality": "Washington",
+    "neighbourhood": "The Mall",
+    "countrySecondarySubdivision": "District of Columbia",
+    "countrySubdivision": "DC",
+    "countrySubdivisionName": "District of Columbia",
+    "countrySubdivisionCode": "DC",
+    "postalCode": "20500",
+    "extendedPostalCode": "20500-0005",
+    "countryCode": "US",
+    "country": "United States",
+    "countryCodeISO3": "USA",
+    "freeformAddress": "1600 Pennsylvania Avenue Northwest, Washington, DC 20500",
+    "localName": "Washington"
+   },
+   "position": {
+    "lat": 38.897702,
+    "lon": -77.036543
+   },
+   "viewport": {
+    "topLeftPoint": {
+     "lat": 38.89877,
+     "lon": -77.03792
+    },
+    "btmRightPoint": {
+     "lat": 38.89663,
+     "lon": -77.03517
+    }
+   },
+   "entryPoints": [
+    {
+     "type": "main",
+     "position": {
+      "lat": 38.89877,
+      "lon": -77.0366
+     }
+    }
+   ]
+  },
+  {
+   "type": "Point Address",
+   "id": "yaliUnwGe2uRrp5ORMMbHw",
+   "score": 8.09907341,
+   "address": {
+    "streetNumber": "1600",
+    "streetName": "Pennsylvania Avenue Southeast",
+    "municipality": "Washington",
+    "neighbourhood": "Barney Circle",
+    "countrySecondarySubdivision": "District of Columbia",
+    "countrySubdivision": "DC",
+    "countrySubdivisionName": "District of Columbia",
+    "countrySubdivisionCode": "DC",
+    "postalCode": "20003",
+    "extendedPostalCode": "20003-3116",
+    "countryCode": "US",
+    "country": "United States",
+    "countryCodeISO3": "USA",
+    "freeformAddress": "1600 Pennsylvania Avenue Southeast, Washington, DC 20003",
+    "localName": "Washington"
+   },
+   "position": {
+    "lat": 38.879138,
+    "lon": -76.981879
+   },
+   "viewport": {
+    "topLeftPoint": {
+     "lat": 38.88004,
+     "lon": -76.98303
+    },
+    "btmRightPoint": {
+     "lat": 38.87824,
+     "lon": -76.98072
+    }
+   },
+   "entryPoints": [
+    {
+     "type": "main",
+     "position": {
+      "lat": 38.87901,
+      "lon": -76.98197
+     }
+    }
+   ]
+  },
+  {
+   "type": "Address Range",
+   "id": "njZc5hJ87K0asms_moKW_A",
+   "score": 7.8610548973,
+   "address": {
+    "streetNumber": "1600",
+    "streetName": "Pennsylvania Avenue",
+    "municipality": "Belpre",
+    "countrySecondarySubdivision": "Washington",
+    "countrySubdivision": "OH",
+    "countrySubdivisionName": "Ohio",
+    "countrySubdivisionCode": "OH",
+    "postalCode": "45714",
+    "extendedPostalCode": "45714-1161",
+    "countryCode": "US",
+    "country": "United States",
+    "countryCodeISO3": "USA",
+    "freeformAddress": "1600 Pennsylvania Avenue, Belpre, OH 45714",
+    "localName": "Belpre"
+   },
+   "position": {
+    "lat": 39.284341,
+    "lon": -81.59903
+   },
+   "viewport": {
+    "topLeftPoint": {
+     "lat": 39.28431,
+     "lon": -81.59908
+    },
+    "btmRightPoint": {
+     "lat": 39.28428,
+     "lon": -81.59903
+    }
+   },
+   "addressRanges": {
+    "rangeRight": "830 - 1802",
+    "from": {
+     "lat": 39.28428,
+     "lon": -81.59903
+    },
+    "to": {
+     "lat": 39.28431,
+     "lon": -81.59908
+    }
+   }
+  },
+  {
+   "type": "Address Range",
+   "id": "iJ7MBNVyy1mlN4scds1Uyg",
+   "score": 7.8610439301,
+   "address": {
+    "streetNumber": "1600",
+    "streetName": "Pennsylvania Avenue",
+    "municipality": "Bremerton",
+    "countrySecondarySubdivision": "Kitsap",
+    "countrySubdivision": "WA",
+    "countrySubdivisionName": "Washington",
+    "countrySubdivisionCode": "WA",
+    "postalCode": "98337",
+    "extendedPostalCode": "98337-1145",
+    "countryCode": "US",
+    "country": "United States",
+    "countryCodeISO3": "USA",
+    "freeformAddress": "1600 Pennsylvania Avenue, Bremerton, WA 98337",
+    "localName": "Bremerton"
+   },
+   "position": {
+    "lat": 47.575546,
+    "lon": -122.642049
+   },
+   "viewport": {
+    "topLeftPoint": {
+     "lat": 47.57696,
+     "lon": -122.64212
+    },
+    "btmRightPoint": {
+     "lat": 47.57467,
+     "lon": -122.64211
+    }
+   },
+   "addressRanges": {
+    "rangeRight": "1500 - 1762",
+    "from": {
+     "lat": 47.57467,
+     "lon": -122.64211
+    },
+    "to": {
+     "lat": 47.57696,
+     "lon": -122.64212
+    }
+   }
+  },
+  {
+   "type": "Address Range",
+   "id": "JWUoTVVi-vSuqJEQux5Bbg",
+   "score": 7.5970163345,
+   "address": {
+    "streetNumber": "1600",
+    "streetName": "South Penn Street",
+    "municipality": "Kennewick",
+    "countrySecondarySubdivision": "Benton",
+    "countrySubdivision": "WA",
+    "countrySubdivisionName": "Washington",
+    "countrySubdivisionCode": "WA",
+    "postalCode": "99338",
+    "extendedPostalCode": "99338-1469",
+    "countryCode": "US",
+    "country": "United States",
+    "countryCodeISO3": "USA",
+    "freeformAddress": "1600 South Penn Street, Kennewick, WA 99338",
+    "localName": "Kennewick"
+   },
+   "position": {
+    "lat": 46.194842,
+    "lon": -119.207231
+   },
+   "viewport": {
+    "topLeftPoint": {
+     "lat": 46.19484,
+     "lon": -119.20719
+    },
+    "btmRightPoint": {
+     "lat": 46.19337,
+     "lon": -119.20717
+    }
+   },
+   "addressRanges": {
+    "rangeRight": "1600 - 1798",
+    "from": {
+     "lat": 46.19484,
+     "lon": -119.20717
+    },
+    "to": {
+     "lat": 46.19337,
+     "lon": -119.20719
+    }
+   }
+  },
+  {
+   "type": "Point Address",
+   "id": "VjtJp2sA3XEpSz7S3BYfaA",
+   "score": 7.4855160713,
+   "address": {
+    "streetNumber": "1600",
+    "streetName": "Washington Avenue",
+    "municipality": "Lawrence",
+    "countrySecondarySubdivision": "Clearfield",
+    "countrySubdivision": "PA",
+    "countrySubdivisionName": "Pennsylvania",
+    "countrySubdivisionCode": "PA",
+    "postalCode": "16843",
+    "extendedPostalCode": "16843-4355",
+    "countryCode": "US",
+    "country": "United States",
+    "countryCodeISO3": "USA",
+    "freeformAddress": "1600 Washington Avenue, Hyde, PA 16843",
+    "localName": "Hyde"
+   },
+   "position": {
+    "lat": 41.002385,
+    "lon": -78.462709
+   },
+   "viewport": {
+    "topLeftPoint": {
+     "lat": 41.00328,
+     "lon": -78.4639
+    },
+    "btmRightPoint": {
+     "lat": 41.00149,
+     "lon": -78.46152
+    }
+   },
+   "entryPoints": [
+    {
+     "type": "main",
+     "position": {
+      "lat": 41.00246,
+      "lon": -78.4629
+     }
+    }
+   ]
+  }
+ ]
+}

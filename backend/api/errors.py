@@ -31,6 +31,12 @@ class ServiceUnavailable(exceptions.APIException):
     default_code = "service_unavailable"
 
 
+class NoRoute(exceptions.APIException):
+    status_code = status.HTTP_400_BAD_REQUEST
+    default_detail = "No truck route found between these places. Try another address."
+    default_code = "no_route"
+
+
 def exception_handler(exc: Exception, context: dict[str, Any]) -> Response | None:
     response = drf_exception_handler(exc, context)
     if response is None:
