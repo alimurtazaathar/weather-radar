@@ -377,21 +377,24 @@ def test_retries_when_too_many_requests_run_at_once(
 
 
 def test_reads_a_real_forecast(api: APIClient, provider: Provider) -> None:
-    provider.answer(FORECAST, sample("forecast-3-locations"))
+    (location, *_) = sample("forecast-3-locations")
+    provider.answers[FORECAST] = lambda request: httpx.Response(
+        200, json=[location for _ in asked_locations(request)]
+    )
     routes(provider, made_up_route(STRAIGHT, 2))
 
     checkpoints = plan(api, checkpoint_interval_miles=50).json()["options"][0][
         "checkpoints"
     ]
 
-    assert [c["wind_mph"] for c in checkpoints] == [8.0, 9.4, 5.4]
-    assert [c["gust_mph"] for c in checkpoints] == [21.3, 18.3, 14.3]
+    assert [c["wind_mph"] for c in checkpoints] == [8.0, 10.1, 10.7]
+    assert [c["gust_mph"] for c in checkpoints] == [21.3, 21.3, 19.5]
 
 
 def test_asks_for_all_hours_of_the_trip_in_mph_and_inches(
     api: APIClient, provider: Provider
 ) -> None:
-    routes(provider, made_up_route(STRAIGHT, 30.5))
+    routes(provider, made_up_route(STRAIGHT, 60.5))
 
     plan(api, departure="2027-01-01T09:20")
 
@@ -400,8 +403,8 @@ def test_asks_for_all_hours_of_the_trip_in_mph_and_inches(
     assert b"precipitation_unit=inch" in request.content
     start, end = asked_hours(request)
     assert start == datetime.fromisoformat("2027-01-01T15:00Z")
-    # Arrival is at 21:50, in the hour stamped 22:00.
-    assert end == datetime.fromisoformat("2027-01-02T22:00Z")
+    # Arrival is at 03:50, in the hour stamped 04:00.
+    assert end == datetime.fromisoformat("2027-01-04T04:00Z")
 
 
 def test_long_trips_stay_within_the_forecast_budget(

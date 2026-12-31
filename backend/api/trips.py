@@ -1,5 +1,6 @@
 """The JSON a trip is planned from, and the JSON it becomes."""
 
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 from typing import Any
@@ -8,11 +9,12 @@ from zoneinfo import ZoneInfo
 from django.utils import timezone
 from rest_framework import serializers
 
+from planner.corridor import Heatmap
 from planner.shapes import simplified_shape
 from planner.time_zones import time_zone_at, us_time_zone
 from planner.trip import CheckpointResult, PlannedOption, Position, Trip, TripPlan
 from providers.geo import METERS_PER_MILE, Point, distance_m
-from risk import RiskLevel, RouteRisk
+from risk import Hazard, RiskLevel, RouteRisk, level_ranges
 
 MAX_TOTAL_WEIGHT_LB = 80_000
 DEFAULT_EMPTY_WEIGHT_LB = 35_000
@@ -98,18 +100,19 @@ def trip_response(plan: TripPlan) -> dict[str, Any]:
             "safe_to_depart": plan.recommendation.safe_to_depart,
             "reason": plan.recommendation.reason,
         },
+        "heatmap": _heatmap(plan.heatmap, trip.load_lb),
     }
 
 
 def _option(planned: PlannedOption) -> dict[str, Any]:
     route = planned.option.route
     checkpoints = planned.checkpoints
-    shape, breaks = simplified_shape(
-        route,
-        _SHAPE_TOLERANCE_M,
-        [c.checkpoint.segment_end_m for c in checkpoints[:-1]],
-    )
-    edges = [0, *breaks, len(shape) - 1]
+    checkpoints_m = [c.checkpoint.distance_m for c in checkpoints]
+    ends_m = [c.checkpoint.segment_end_m for c in checkpoints[:-1]]
+    breaks_m = sorted([*checkpoints_m[1:-1], *ends_m])
+    shape, indexes = simplified_shape(route, _SHAPE_TOLERANCE_M, breaks_m)
+    index_at = dict(zip(breaks_m, indexes, strict=True))
+    edges = [0, *(index_at[end] for end in ends_m), len(shape) - 1]
     return {
         "long_detour": planned.option.long_detour,
         "generated": planned.option.generated,
@@ -117,7 +120,12 @@ def _option(planned: PlannedOption) -> dict[str, Any]:
         "driving_seconds": round(route.driving_s),
         "arrival": _utc(planned.timeline.arrival),
         # [lon, lat], as maps expect.
-        "shape": [[round(point.lon, 5), round(point.lat, 5)] for point in shape],
+        "shape": [[round(at.point.lon, 5), round(at.point.lat, 5)] for at in shape],
+        # When the truck is at each point of the shape, from departure.
+        "shape_seconds": [
+            round(planned.timeline.since_departure(at.driving_s).total_seconds())
+            for at in shape
+        ],
         "risk": _risk(planned.risk),
         "no_travel": [
             {"from": _position(start), "to": _position(end)}
@@ -130,6 +138,35 @@ def _option(planned: PlannedOption) -> dict[str, Any]:
             )
         ],
     }
+
+
+def _heatmap(heatmap: Heatmap, load_lb: int) -> dict[str, Any]:
+    cells = heatmap.cells
+    return {
+        "cell_degrees": heatmap.cell_degrees,
+        # A cell's south and west edges are its row and column times its size.
+        "cells": [cell.cell for cell in cells],
+        # One string per cell with one character per hour, to keep the response small.
+        "levels": {
+            "risk": [_hours(cell.overall) for cell in cells],
+            **{
+                hazard.value: [_hours(cell.by_hazard[hazard]) for cell in cells]
+                for hazard in Hazard
+            },
+        },
+        "legend": {
+            hazard.value: {
+                _level(level): text
+                for level, text in level_ranges(hazard, load_lb).items()
+            }
+            for hazard in Hazard
+        },
+    }
+
+
+def _hours(levels: Sequence[RiskLevel | None]) -> str:
+    """0 for Low to 4 for No Travel, and - for Unknown."""
+    return "".join("-" if level is None else str(level.value) for level in levels)
 
 
 def _risk(risk: RouteRisk) -> dict[str, Any]:

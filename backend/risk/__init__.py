@@ -8,6 +8,7 @@ from risk.rules import (
     assess,
     gust_warning,
     hazard_level,
+    level_ranges,
     worst_level,
 )
 
@@ -23,6 +24,7 @@ __all__ = [
     "assess",
     "gust_warning",
     "hazard_level",
+    "level_ranges",
     "recommend",
     "summarize",
     "worst_level",

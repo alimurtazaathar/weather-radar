@@ -6,8 +6,15 @@ from datetime import datetime, timedelta
 from itertools import groupby
 
 from planner.checkpoints import Checkpoint, place_checkpoints
+from planner.corridor import (
+    HEATMAP_REACH,
+    Heatmap,
+    corridor_cells,
+    heatmap,
+    points_along,
+)
 from planner.extra_routes import extra_routes
-from planner.grid import Cell, Grid, finest_grid
+from planner.grid import finest_grid
 from planner.options import (
     WANTED,
     RouteOption,
@@ -100,6 +107,7 @@ class TripPlan:
     trip: Trip
     options: list[PlannedOption]
     recommendation: Recommendation
+    heatmap: Heatmap
 
 
 def plan_trip(
@@ -126,13 +134,14 @@ def plan_trip(
             ),
         )
         options = choose_options(routes, extra)
-    planned = _check_weather(trip, options, weather)
-    return TripPlan(trip, planned, recommend([option.risk for option in planned]))
+    planned, corridor = _check_weather(trip, options, weather)
+    best = recommend([option.risk for option in planned])
+    return TripPlan(trip, planned, best, corridor)
 
 
 def _check_weather(
     trip: Trip, options: Sequence[RouteOption], weather: WeatherProvider
-) -> list[PlannedOption]:
+) -> tuple[list[PlannedOption], Heatmap]:
     timed = []
     for option in options:
         timeline = Timeline(trip.departure, option.route.driving_s)
@@ -143,18 +152,19 @@ def _check_weather(
             )
         ]
         timed.append((option, timeline, stops))
-    points = [position.point for _, _, stops in timed for _, position in stops]
-
-    def cells_needed(grid: Grid) -> list[Cell]:
-        return list(dict.fromkeys(map(grid.cell_at, points)))
-
-    grid = finest_grid(cells_needed)
+    # Checkpoints lie on the routes, so the Corridor's cells hold them all.
+    points = [point for option in options for point in points_along(option.route)]
+    grid = finest_grid(lambda grid: corridor_cells(grid, points))
+    cells = corridor_cells(grid, points)
     last = min(
-        max(timeline.arrival for _, timeline, _ in timed),
+        max(
+            trip.departure + HEATMAP_REACH,
+            *(timeline.arrival for _, timeline, _ in timed),
+        ),
         trip.departure + _FORECAST_REACH - HOUR,
     )
     forecasts = weather.forecasts(
-        [grid.center(cell) for cell in cells_needed(grid)],
+        [grid.center(cell) for cell in cells],
         start_of_hour(trip.departure),
         start_of_hour(last) + HOUR,
     )
@@ -179,7 +189,7 @@ def _check_weather(
         c.assessment.level is None for option in planned for c in option.checkpoints
     ):
         raise ForecastUnavailable
-    return planned
+    return planned, heatmap(grid, cells, forecasts, trip.departure, trip.load_lb)
 
 
 def _position(option: RouteOption, timeline: Timeline, distance_m: float) -> Position:

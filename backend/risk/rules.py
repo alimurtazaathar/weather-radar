@@ -145,6 +145,31 @@ def hazard_level(
     return level
 
 
+def level_ranges(hazard: Hazard, load_lb: float) -> dict[RiskLevel, str | None]:
+    """The values that get each level with this Load, such as "from 25 mph".
+
+    `None` for a level that the load rules replace with a higher one.
+    """
+    thresholds = THRESHOLDS[hazard]
+    ranges: dict[RiskLevel, str | None] = {
+        RiskLevel.LOW: "below " + thresholds.template.format(thresholds.moderate),
+        **dict.fromkeys(list(RiskLevel)[1:]),
+    }
+    # From the top down, so the lowest value that gets a level is the one that stays.
+    for value in (
+        thresholds.no_travel,
+        thresholds.severe,
+        thresholds.high,
+        thresholds.moderate,
+    ):
+        above = value == thresholds.no_travel and not thresholds.no_travel_at_cutoff
+        level = RiskLevel.NO_TRAVEL if above else hazard_level(hazard, value, load_lb)
+        if level is not None:
+            word = "above" if above else "from"
+            ranges[level] = f"{word} {thresholds.template.format(value)}"
+    return ranges
+
+
 def worst_level(levels: Iterable[RiskLevel | None]) -> RiskLevel | None:
     """Unknown if any level is, unless another is already No Travel."""
     worst = RiskLevel.LOW

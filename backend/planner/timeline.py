@@ -14,6 +14,9 @@ class Timeline:
     def clock_at(self, driving_s: float) -> datetime:
         return self.departure + timedelta(seconds=driving_s)
 
+    def since_departure(self, driving_s: float) -> timedelta:
+        return self.clock_at(driving_s) - self.departure
+
     @property
     def arrival(self) -> datetime:
         return self.clock_at(self.driving_s)
