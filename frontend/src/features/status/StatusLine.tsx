@@ -1,4 +1,4 @@
-import { Typography } from "@mui/material";
+import { Box, Typography } from "@mui/material";
 import { useEffect, useState } from "react";
 import { request } from "../../api/client";
 
@@ -8,21 +8,31 @@ interface Health {
 }
 
 export function StatusLine() {
-  const [text, setText] = useState("Checking service…");
+  const [service, setService] = useState("Checking service…");
+  const [database, setDatabase] = useState<Health["database"] | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     request<Health>("/health", { signal: controller.signal })
-      .then(({ database }) => setText(`Service online · Database ${database}`))
+      .then(({ database }) => {
+        setService("Service online");
+        setDatabase(database);
+      })
       .catch(() => {
-        if (!controller.signal.aborted) setText("Service unavailable");
+        if (!controller.signal.aborted) setService("Service unavailable");
       });
     return () => controller.abort();
   }, []);
 
   return (
-    <Typography role="status" variant="body2" color="textSecondary">
-      {text}
+    <Typography role="status" variant="body2" color="textSecondary" noWrap>
+      {service}
+      {database && (
+        <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+          {" · Database "}
+          {database}
+        </Box>
+      )}
     </Typography>
   );
 }

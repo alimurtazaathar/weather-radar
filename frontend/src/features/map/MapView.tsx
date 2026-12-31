@@ -9,6 +9,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
 import type { HeatmapLayer, RouteOption, TripPlan } from "../../api/trips";
+import { PHONE_MAP_HEIGHT } from "../../layout";
 import { addCorridor } from "../heatmap/corridorLayer";
 import { TimeBar } from "../heatmap/TimeBar";
 import { addTrucks } from "../heatmap/trucks";
@@ -113,9 +114,11 @@ export default function MapView({
 
   useEffect(() => {
     if (!map) return;
-    map.resize(); // The slider has just taken some of its height.
-    fitRoutes(map, options);
-    const added = addRouteMarkers(map, options, (id) => latestOnSelect.current(id));
+    map.resize(); // The slider has just changed its height.
+    const zoom = fitRoutes(map, options);
+    const added = addRouteMarkers(map, options, zoom, (id) =>
+      latestOnSelect.current(id),
+    );
     markers.current = added;
     return () => {
       for (const marker of added.values()) marker.remove();
@@ -179,20 +182,32 @@ export default function MapView({
   }
 
   return (
-    <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
+    <Box
+      sx={{
+        // On a phone its parts join the page, where the map stays at the top.
+        display: { xs: "contents", md: "flex" },
+        flexDirection: "column",
+        position: "relative",
+        flex: 1,
+        minWidth: 0,
+      }}
+    >
       <Box
         component="section"
         aria-label="Map"
         sx={{
-          position: "relative",
-          flex: 1,
+          position: { xs: plan ? "sticky" : "relative", md: "relative" },
+          top: 0,
+          // Above the cards that pass under it on a phone.
+          zIndex: { xs: 2, md: 0 },
+          height: { xs: plan ? PHONE_MAP_HEIGHT : "30svh", md: "auto" },
+          flex: { xs: "none", md: 1 },
           minHeight: 0,
           display: "flex",
           flexDirection: "column",
         }}
       >
         <Box ref={container} sx={{ flex: 1, minHeight: 0 }} />
-        {plan && <RiskLegend layer={layer} ranges={plan.heatmap.legend} />}
         {failed && (
           <Alert
             severity="error"
@@ -213,6 +228,7 @@ export default function MapView({
           }}
         />
       )}
+      {plan && <RiskLegend layer={layer} ranges={plan.heatmap.legend} />}
     </Box>
   );
 }

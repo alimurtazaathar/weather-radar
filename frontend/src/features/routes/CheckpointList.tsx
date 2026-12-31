@@ -1,6 +1,7 @@
 import {
   Alert,
   Box,
+  Button,
   Collapse,
   List,
   ListItem,
@@ -10,8 +11,20 @@ import {
 import { Fragment, useEffect, useRef } from "react";
 import type { Checkpoint, RestStop, RouteOption } from "../../api/trips";
 import { formatAmount, formatDuration, formatLocalTime } from "../../format";
+import { CLEAR_OF_MAP } from "../../layout";
 import { LevelDot } from "../risk/LevelDot";
 import { levelOf } from "../risk/levels";
+
+const HIDDEN = {
+  position: "absolute",
+  width: "1px",
+  minWidth: 0,
+  height: "1px",
+  minHeight: 0,
+  p: 0,
+  overflow: "hidden",
+  clipPath: "inset(50%)",
+} as const;
 
 interface Props {
   option: RouteOption;
@@ -21,35 +34,61 @@ interface Props {
 }
 
 export function CheckpointList({ option, open, onToggle }: Props) {
+  const list = useRef<HTMLUListElement>(null);
   const openItem = useRef<HTMLLIElement>(null);
+  const end = useRef<HTMLSpanElement>(null);
 
   // It may have been opened from the map, with its place in the list out of sight.
   useEffect(() => {
-    if (open !== null) openItem.current?.scrollIntoView({ block: "nearest" });
+    if (open === null) return;
+    openItem.current?.scrollIntoView({ block: "nearest" });
+    list.current?.scrollIntoView({ block: "nearest" });
   }, [open]);
 
   return (
-    <List dense disablePadding aria-label={`Checkpoints on Route ${option.id}`}>
-      {option.checkpoints.map((checkpoint, index) => (
-        <Fragment key={checkpoint.mile}>
-          <ListItem
-            ref={index === open ? openItem : undefined}
-            disablePadding
-            divider
-            sx={{ display: "block" }}
-          >
-            <CheckpointRow
-              checkpoint={checkpoint}
-              open={index === open}
-              onToggle={() => onToggle(index)}
-            />
-          </ListItem>
-          {restStopsAfter(option, index).map((stop) => (
-            <RestStopRow key={stop.start} stop={stop} />
-          ))}
-        </Fragment>
-      ))}
-    </List>
+    <>
+      <Button
+        size="small"
+        onClick={() => end.current?.focus()}
+        // Only the keyboard needs it, so only the keyboard shows it.
+        sx={{ m: 0.5, "&:not(:focus-visible)": HIDDEN }}
+      >
+        Skip Checkpoints
+      </Button>
+      <List
+        ref={list}
+        dense
+        disablePadding
+        aria-label={`Checkpoints on Route ${option.id}`}
+        // A coast-to-coast route has over a hundred. The other routes stay in reach.
+        sx={{
+          maxHeight: { xs: "45svh", md: "50vh" },
+          overflowY: "auto",
+          ...CLEAR_OF_MAP,
+        }}
+      >
+        {option.checkpoints.map((checkpoint, index) => (
+          <Fragment key={checkpoint.mile}>
+            <ListItem
+              ref={index === open ? openItem : undefined}
+              disablePadding
+              divider
+              sx={{ display: "block" }}
+            >
+              <CheckpointRow
+                checkpoint={checkpoint}
+                open={index === open}
+                onToggle={() => onToggle(index)}
+              />
+            </ListItem>
+            {restStopsAfter(option, index).map((stop) => (
+              <RestStopRow key={stop.start} stop={stop} />
+            ))}
+          </Fragment>
+        ))}
+      </List>
+      <span ref={end} tabIndex={-1} />
+    </>
   );
 }
 

@@ -1,5 +1,6 @@
 import {
   Alert,
+  Box,
   Button,
   FormControlLabel,
   FormLabel,
@@ -11,7 +12,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
 import { type Place, planTrip, type TripPlan } from "../../api/trips";
 import { localInputValue } from "../../format";
@@ -32,11 +33,13 @@ export interface PlannedTrip {
 }
 
 interface Props {
+  /** Whether results are shown. */
+  planned: boolean;
   /** Called with null when a new search starts. */
   onPlan: (trip: PlannedTrip | null) => void;
 }
 
-export function TripForm({ onPlan }: Props) {
+export function TripForm({ planned, onPlan }: Props) {
   const [origin, setOrigin] = useState<Place | null>(null);
   const [destination, setDestination] = useState<Place | null>(null);
   // Null means now, whenever the form is sent.
@@ -46,8 +49,24 @@ export function TripForm({ onPlan }: Props) {
   const [interval, setInterval] = useState(25);
   const [restStops, setRestStops] = useState(true);
   const [errors, setErrors] = useState<Errors>({});
+  // Counts the times fields needed correcting.
+  const [rejections, setRejections] = useState(0);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [planning, setPlanning] = useState(false);
+
+  const form = useRef<HTMLFormElement>(null);
+  const progress = useRef<HTMLDivElement>(null);
+
+  // Takes the driver to the first field to correct, once it is marked.
+  useEffect(() => {
+    if (rejections === 0) return;
+    form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+  }, [rejections]);
+
+  // On a small screen it can be below the edge.
+  useEffect(() => {
+    if (planning || failure) progress.current?.scrollIntoView({ block: "nearest" });
+  }, [planning, failure]);
 
   const now = new Date();
   const timeZone = origin?.time_zone;
@@ -70,8 +89,16 @@ export function TripForm({ onPlan }: Props) {
       ...(emptyWeightLb === null && { empty_weight_lb: "Enter whole pounds." }),
     };
     setErrors(missing);
-    if (!origin || !destination || loadLb === null || emptyWeightLb === null) return;
-    if (departure === "") return;
+    if (
+      !origin ||
+      !destination ||
+      departure === "" ||
+      loadLb === null ||
+      emptyWeightLb === null
+    ) {
+      setRejections((count) => count + 1);
+      return;
+    }
 
     setPlanning(true);
     onPlan(null);
@@ -89,14 +116,22 @@ export function TripForm({ onPlan }: Props) {
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       setErrors(byField(error));
-      if (error.code !== "invalid_input") setFailure(error);
+      if (error.code === "invalid_input") setRejections((count) => count + 1);
+      else setFailure(error);
     } finally {
       setPlanning(false);
     }
   }
 
   return (
-    <Stack component="form" aria-label="Trip" noValidate onSubmit={submit} spacing={2}>
+    <Stack
+      ref={form}
+      component="form"
+      aria-label="Trip"
+      noValidate
+      onSubmit={submit}
+      spacing={2}
+    >
       <PlaceField
         label="Origin"
         value={origin}
@@ -180,7 +215,7 @@ export function TripForm({ onPlan }: Props) {
           onChange={(_, next: number | null) => next && setInterval(next)}
         >
           {INTERVALS.map((miles) => (
-            <ToggleButton key={miles} value={miles} sx={{ textTransform: "none" }}>
+            <ToggleButton key={miles} value={miles}>
               {miles} mi
             </ToggleButton>
           ))}
@@ -194,25 +229,12 @@ export function TripForm({ onPlan }: Props) {
           />
         }
         label="Rest Stops for a solo driver"
+        sx={{ minHeight: 44 }}
       />
-      {failure && (
-        <Alert
-          severity="error"
-          action={
-            failure.code !== "no_route" && (
-              <Button type="submit" color="inherit" size="small">
-                Retry
-              </Button>
-            )
-          }
-        >
-          {failure.message}
-        </Alert>
-      )}
       <Button type="submit" variant="contained" size="large" disabled={planning}>
         Find routes
       </Button>
-      <div aria-live="polite">
+      <Box ref={progress} aria-live="polite" sx={{ scrollMarginBottom: 16 }}>
         {planning && (
           <>
             <LinearProgress aria-label="Finding routes" />
@@ -222,7 +244,27 @@ export function TripForm({ onPlan }: Props) {
             </Typography>
           </>
         )}
-      </div>
+        {failure && (
+          <Alert
+            severity="error"
+            action={
+              failure.code !== "no_route" && (
+                <Button type="submit" color="inherit" size="small">
+                  Retry
+                </Button>
+              )
+            }
+          >
+            {failure.message}
+          </Alert>
+        )}
+      </Box>
+      {!planned && !planning && !failure && (
+        <Typography variant="body2" color="textSecondary">
+          Compares up to three truck routes by the weather forecast for when the truck
+          gets to each place, and recommends the safest.
+        </Typography>
+      )}
     </Stack>
   );
 }

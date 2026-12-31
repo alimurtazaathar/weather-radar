@@ -8,9 +8,10 @@
   background: #fff;
   color: #04101f;
   font:
-    700 13px / 1 Roboto,
-    Helvetica,
-    Arial,
+    700 13px / 1 system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
     sans-serif;
   /* Routes and Checkpoints below stay clickable. */
   pointer-events: none;

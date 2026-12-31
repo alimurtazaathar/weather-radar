@@ -65,6 +65,9 @@ export function PlaceField({ label, value, error, onChange }: Props) {
       // Typed text stays, so a failed search can be repeated.
       clearOnBlur={false}
       forcePopupIcon={false}
+      slotProps={{
+        clearIndicator: { sx: { "@media (pointer: coarse)": { p: 1.25, mr: -1 } } },
+      }}
       loading={searching}
       loadingText="Searching…"
       noOptionsText={

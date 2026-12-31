@@ -5,8 +5,9 @@ import {
   LngLatBounds,
   type Map as MapLibreMap,
   Marker,
+  MercatorCoordinate,
 } from "maplibre-gl";
-import type { Checkpoint, RouteOption } from "../../api/trips";
+import type { Checkpoint, RestStop, RouteOption } from "../../api/trips";
 import { formatDuration } from "../../format";
 import { LEVELS, levelOf, UNKNOWN } from "../risk/levels";
 
@@ -14,6 +15,19 @@ const SOURCE = "routes";
 const HIT_LAYER = "routes-hit";
 const CHECKPOINTS = "checkpoints";
 const FADED_OPACITY = 0.3;
+const DOT_GAP_PX = 14;
+const EARTH_MILES = 24_901;
+/** The width of the whole world at zoom 0. */
+const WORLD_PX = 512;
+
+// About the size of the longest Rest Stop label.
+const LABEL_WIDTH_PX = 80;
+const LABEL_HEIGHT_PX = 22;
+const LABEL_OFFSET_PX = 8;
+/** From the middle of a route's marker to a label. */
+const MARKER_ROOM_PX = 18;
+
+type Pixel = [x: number, y: number];
 
 const LEVEL_COLOR = [
   "match",
@@ -93,6 +107,8 @@ export function addRouteLayers(
     id: CHECKPOINTS,
     type: "circle",
     source: CHECKPOINTS,
+    // Zooming in shows more of them.
+    filter: ["any", ["get", "open"], [">=", ["zoom"], ["get", "from_zoom"]]],
     layout: { "circle-sort-key": ["case", ["get", "open"], 1, 0] },
     paint: {
       "circle-color": LEVEL_COLOR,
@@ -151,22 +167,25 @@ export function showCheckpoints(
   map.getSource<GeoJSONSource>(CHECKPOINTS)?.setData(checkpointDots(checkpoints, open));
 }
 
-export function fitRoutes(map: MapLibreMap, options: RouteOption[]) {
+/** Returns the zoom the map moves to. */
+export function fitRoutes(map: MapLibreMap, options: RouteOption[]): number {
   const bounds = new LngLatBounds();
   for (const { shape } of options) for (const point of shape) bounds.extend(point);
-  if (bounds.isEmpty()) return;
+  if (bounds.isEmpty()) return map.getZoom();
   // The legend covers a large map's left side. Truck markers need room above.
   const narrow = map.getContainer().clientWidth < 600;
   const padding = narrow
-    ? { top: 96, right: 24, bottom: 36, left: 24 }
+    ? { top: 92, right: 28, bottom: 36, left: 28 }
     : { top: 96, right: 48, bottom: 48, left: 120 };
   map.fitBounds(bounds, { padding });
+  return map.cameraForBounds(bounds, { padding })?.zoom ?? map.getZoom();
 }
 
 /** A numbered button on each route, linking it to its card. */
 export function addRouteMarkers(
   map: MapLibreMap,
   options: RouteOption[],
+  zoom: number,
   onSelect: (id: number) => void,
 ): Map<number, Marker> {
   return new Map(
@@ -182,7 +201,7 @@ export function addRouteMarkers(
       });
       const others = options.filter(({ id }) => id !== option.id);
       const marker = new Marker({ element })
-        .setLngLat(loneliestPoint(option, others))
+        .setLngLat(loneliestPoint(option, others, zoom))
         .addTo(map);
       return [option.id, marker];
     }),
@@ -199,17 +218,21 @@ export function addRestStopMarkers(map: MapLibreMap, options: RouteOption[]): Ma
       element.role = "img";
       element.ariaLabel = `Rest Stop on Route ${option.id}, ${duration} at mile ${Math.round(stop.mile)}`;
       element.textContent = `Rest ${duration}`;
-      // Short and long ones alternate, so using both sides keeps labels apart.
-      const above = stop.duration_seconds >= 3600;
+      const above = labelIsAbove(stop);
       return new Marker({
         element,
         anchor: above ? "bottom" : "top",
-        offset: [0, above ? -8 : 8],
+        offset: [0, above ? -LABEL_OFFSET_PX : LABEL_OFFSET_PX],
       })
         .setLngLat([stop.lon, stop.lat])
         .addTo(map);
     }),
   );
+}
+
+/** Short and long ones alternate, so using both sides keeps labels apart. */
+function labelIsAbove({ duration_seconds }: RestStop): boolean {
+  return duration_seconds >= 3600;
 }
 
 export function styleRouteMarkers(
@@ -267,14 +290,34 @@ function checkpointDots(
   checkpoints: Checkpoint[],
   open: number | null,
 ): FeatureCollection {
+  const spacing = checkpoints[1]?.mile ?? 0;
   return {
     type: "FeatureCollection",
     features: checkpoints.map(({ lon, lat, level }, index) => ({
       type: "Feature",
-      properties: { index, level: levelOf(level).id, open: index === open },
+      properties: {
+        index,
+        level: levelOf(level).id,
+        open: index === open,
+        from_zoom: index === checkpoints.length - 1 ? 0 : dotZoom(index, spacing, lat),
+      },
       geometry: { type: "Point", coordinates: [lon, lat] },
     })),
   };
+}
+
+/**
+ * The zoom from which a Checkpoint's dot has room, so dots never hide the route's colors.
+ * Every second one shows at one zoom, every fourth one zoom lower, and so on.
+ */
+function dotZoom(index: number, spacing: number, lat: number): number {
+  if (index === 0) return 0;
+  let step = 1;
+  while (index % (step * 2) === 0) step *= 2;
+  const milesPerPixel = (step * spacing) / DOT_GAP_PX;
+  const milesPerPixelAtZoom0 =
+    (EARTH_MILES * Math.cos((lat * Math.PI) / 180)) / WORLD_PX;
+  return Math.log2(milesPerPixelAtZoom0 / milesPerPixel);
 }
 
 /** Place names stay readable above the routes. */
@@ -284,24 +327,51 @@ function firstLabelLayer(map: MapLibreMap): string | undefined {
   return layers[lastShape + 1]?.id;
 }
 
-/** The middle of the route, or where it is farthest from the others. */
-function loneliestPoint(option: RouteOption, others: RouteOption[]): [number, number] {
-  const points = thinned(option.shape);
-  const otherPoints = others.flatMap(({ shape }) => thinned(shape));
-  let best = points[Math.floor(points.length / 2)] ?? [0, 0];
-  let farthest = 0;
-  for (const [lon, lat] of points) {
-    const gap = Math.min(
-      ...otherPoints.map(([otherLon, otherLat]) =>
-        Math.hypot(lon - otherLon, lat - otherLat),
-      ),
-    );
-    if (Number.isFinite(gap) && gap > farthest) {
-      farthest = gap;
-      best = [lon, lat];
-    }
+/**
+ * The middle of a route on its own. Otherwise a place far from the other routes, clear of
+ * this route's Rest Stop labels if possible.
+ */
+function loneliestPoint(
+  option: RouteOption,
+  others: RouteOption[],
+  zoom: number,
+): [number, number] {
+  const worldPx = WORLD_PX * 2 ** zoom;
+  function toPixels([lon, lat]: [number, number]): Pixel {
+    const { x, y } = MercatorCoordinate.fromLngLat([lon, lat]);
+    return [x * worldPx, y * worldPx];
   }
-  return best;
+  const labels = option.rest_stops.map((stop) => {
+    const [x, y] = toPixels([stop.lon, stop.lat]);
+    const toMiddle = LABEL_OFFSET_PX + LABEL_HEIGHT_PX / 2;
+    return [x, labelIsAbove(stop) ? y - toMiddle : y + toMiddle] satisfies Pixel;
+  });
+  const otherPoints = others.flatMap(({ shape }) => thinned(shape).map(toPixels));
+  const places = thinned(option.shape).map((point) => {
+    const [x, y] = toPixels(point);
+    return {
+      point,
+      gap: Math.min(...otherPoints.map(([a, b]) => Math.hypot(x - a, y - b))),
+      // Room beyond what the marker needs doesn't count.
+      room: Math.min(
+        MARKER_ROOM_PX,
+        ...labels.map(([labelX, labelY]) =>
+          Math.max(
+            Math.abs(x - labelX) - LABEL_WIDTH_PX / 2,
+            Math.abs(y - labelY) - LABEL_HEIGHT_PX / 2,
+          ),
+        ),
+      ),
+    };
+  });
+  const widest = Math.max(...places.map(({ gap }) => gap));
+  if (widest === 0 || widest === Number.POSITIVE_INFINITY) {
+    return option.shape[Math.floor(option.shape.length / 2)] ?? [0, 0];
+  }
+  const [best] = places
+    .filter(({ gap }) => gap >= widest / 2)
+    .sort((a, b) => b.room - a.room || b.gap - a.gap);
+  return best?.point ?? [0, 0];
 }
 
 function thinned(shape: RouteOption["shape"]): RouteOption["shape"] {

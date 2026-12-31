@@ -41,15 +41,16 @@ export function TimeBar({ plan, layer, onLayerChange, onHourChange }: Props) {
       component="section"
       aria-label="Weather over time"
       square
-      sx={{ px: { xs: 2, md: 3 }, pt: 1 }}
+      sx={{ px: 2, pt: 1, borderTop: 1, borderColor: "divider" }}
     >
       <Box
         sx={{
           display: "flex",
           flexWrap: "wrap",
           alignItems: "center",
+          justifyContent: "space-between",
           columnGap: 2,
-          rowGap: 0.5,
+          rowGap: 0.75,
         }}
       >
         <ToggleButtonGroup
@@ -58,28 +59,38 @@ export function TimeBar({ plan, layer, onLayerChange, onHourChange }: Props) {
           color="primary"
           aria-label="Weather shown"
           value={layer}
+          sx={{ width: { xs: "100%", md: "auto" } }}
           onChange={(_, next: HeatmapLayer | null) => next && onLayerChange(next)}
         >
           {LAYERS.map(({ id, name }) => (
             <ToggleButton
               key={id}
               value={id}
-              sx={{ px: 1.25, py: 0.25, textTransform: "none" }}
+              sx={{ px: 1.25, py: 0.25, flexGrow: 1, whiteSpace: "nowrap" }}
             >
               {name}
             </ToggleButton>
           ))}
         </ToggleButtonGroup>
-        <Typography variant="body2" sx={{ fontVariantNumeric: "tabular-nums" }}>
+        <Typography
+          variant="body2"
+          sx={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}
+        >
           {timeAfter(minutes)}
         </Typography>
-        <Typography variant="caption" color="textSecondary" sx={{ ml: { md: "auto" } }}>
-          Forecast cells up to {cellMiles} mi wide
+        <Typography
+          variant="caption"
+          color="textSecondary"
+          sx={{ ml: "auto", "&::first-letter": { textTransform: "uppercase" } }}
+        >
+          <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+            Forecast{" "}
+          </Box>
+          cells up to {cellMiles} mi wide
         </Typography>
       </Box>
-      <Box sx={{ px: 3 }}>
+      <Box sx={{ px: 1 }}>
         <Slider
-          size="small"
           aria-label="Time after departure"
           value={minutes}
           max={HOURS * 60}
@@ -96,6 +107,13 @@ export function TimeBar({ plan, layer, onLayerChange, onHourChange }: Props) {
             display: "block",
             mb: 3,
             "& .MuiSlider-thumb, & .MuiSlider-track": { transition: "none" },
+            "& .MuiSlider-markLabel": { fontSize: { xs: "0.75rem", md: "0.875rem" } },
+            // The outer labels line up with the ends of the slider.
+            '& .MuiSlider-markLabel[data-index="0"]': { transform: "none", ml: -1 },
+            '& .MuiSlider-markLabel[data-index="4"]': {
+              transform: "translateX(-100%)",
+              ml: 1,
+            },
           }}
         />
       </Box>

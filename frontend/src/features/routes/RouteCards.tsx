@@ -1,15 +1,17 @@
 import {
   Alert,
   Box,
+  Button,
   Card,
   CardActionArea,
   Chip,
   Stack,
   Typography,
 } from "@mui/material";
-import type { ReactNode } from "react";
+import { type ReactNode, type Ref, useEffect, useRef } from "react";
 import type { RouteOption } from "../../api/trips";
 import { formatDuration, formatLocalTime, formatMiles } from "../../format";
+import { CLEAR_OF_MAP } from "../../layout";
 import { LevelDot } from "../risk/LevelDot";
 import { LEVELS, UNKNOWN } from "../risk/levels";
 import type { PlannedTrip } from "../trip/TripForm";
@@ -20,6 +22,8 @@ const WANTED = 3;
 
 interface Props {
   trip: PlannedTrip;
+  heading: Ref<HTMLHeadingElement>;
+  onChangeTrip: () => void;
   selectedId: number | null;
   onSelect: (id: number) => void;
   /** An index into the selected route's Checkpoints. */
@@ -29,6 +33,8 @@ interface Props {
 
 export function RouteCards({
   trip,
+  heading,
+  onChangeTrip,
   selectedId,
   onSelect,
   openCheckpoint,
@@ -40,23 +46,41 @@ export function RouteCards({
   return (
     <Stack component="section" aria-label="Route Options" spacing={1.5}>
       <Box>
-        <Typography component="h2" variant="subtitle1">
-          {trip.origin.name} to {trip.destination.name}
-        </Typography>
-        <Typography variant="body2" color="textSecondary">
+        <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
+          <Typography
+            ref={heading}
+            tabIndex={-1}
+            component="h2"
+            variant="subtitle1"
+            sx={{ flex: 1, scrollMarginTop: 16, outline: "none" }}
+          >
+            {trip.origin.name} to {trip.destination.name}
+          </Typography>
+          <Button
+            size="small"
+            variant="outlined"
+            onClick={onChangeTrip}
+            sx={{ flexShrink: 0 }}
+          >
+            Change trip
+          </Button>
+        </Stack>
+        {best && recommendation.safe_to_depart && (
+          <Typography color="primary" sx={{ fontWeight: 600 }}>
+            Safest choice: Route {best.id}
+          </Typography>
+        )}
+        <Typography
+          variant="caption"
+          component="p"
+          color="textSecondary"
+          sx={{ mt: 0.5 }}
+        >
           {trip.restStops
             ? "Times are estimates that assume a rested solo driver and include Rest Stops. Check your own remaining hours."
             : "Times are estimates for nonstop driving by rested drivers, without Rest Stops. Check your own remaining hours."}{" "}
           Not legal advice.
         </Typography>
-        <Typography variant="body2" color="textSecondary" sx={{ mt: 1 }}>
-          Choose a route to see its Checkpoints.
-        </Typography>
-        {best && recommendation.safe_to_depart && (
-          <Typography color="primary" sx={{ mt: 1 }}>
-            Safest choice: Route {best.id}
-          </Typography>
-        )}
       </Box>
       {best && !recommendation.safe_to_depart && <DontDepart leastDangerous={best} />}
       {options.length < WANTED && (
@@ -71,6 +95,7 @@ export function RouteCards({
           compared.
         </Alert>
       )}
+      <Typography variant="body2">Choose a route to see its Checkpoints.</Typography>
       {options.map((option) => (
         <RouteCard
           key={option.id}
@@ -123,6 +148,13 @@ function RouteCard({
   verdict,
   children,
 }: CardProps) {
+  const summary = useRef<HTMLButtonElement>(null);
+
+  // It may have been chosen on the map, or moved when another route's list closed.
+  useEffect(() => {
+    if (selected) summary.current?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
+
   const gusty = option.checkpoints.filter(({ gust_warning }) => gust_warning).length;
   return (
     <Card
@@ -130,10 +162,15 @@ function RouteCard({
       sx={{
         flexShrink: 0,
         borderColor: selected ? "primary.main" : undefined,
-        opacity: faded ? 0.65 : 1,
+        opacity: faded ? 0.8 : 1,
       }}
     >
-      <CardActionArea aria-pressed={selected} onClick={onSelect} sx={{ p: 1.5 }}>
+      <CardActionArea
+        ref={summary}
+        aria-pressed={selected}
+        onClick={onSelect}
+        sx={{ p: 1.5, ...CLEAR_OF_MAP }}
+      >
         <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
           <Typography component="h3" variant="subtitle1">
             Route {option.id}
@@ -151,7 +188,7 @@ function RouteCard({
             {verdict.reason}
           </Typography>
         )}
-        <Typography>
+        <Typography sx={{ mt: 0.5, fontWeight: 600 }}>
           {formatDuration(option.driving_seconds)} driving ·{" "}
           {formatMiles(option.distance_miles)}
         </Typography>
