@@ -17,6 +17,7 @@
       "generated": false,
       "distance_miles": 238.48,
       "driving_seconds": 12406,
+      "rest_seconds": 0,
       "arrival": "2027-01-01T18:26:46Z",
       "shape": [
         [-96.79699, 32.77667],
@@ -200,6 +201,7 @@
         },
         "average": 1.37
       },
+      "rest_stops": [],
       "no_travel": [
         {
           "from": {
@@ -399,6 +401,7 @@
       "generated": false,
       "distance_miles": 274.23,
       "driving_seconds": 16105,
+      "rest_seconds": 0,
       "arrival": "2027-01-01T19:28:25Z",
       "shape": [
         [-96.79699, 32.77667],
@@ -668,6 +671,7 @@
         },
         "average": 0.77
       },
+      "rest_stops": [],
       "no_travel": [],
       "checkpoints": [
         {
@@ -870,6 +874,7 @@
       "generated": false,
       "distance_miles": 303.07,
       "driving_seconds": 18885,
+      "rest_seconds": 0,
       "arrival": "2027-01-01T20:14:45Z",
       "shape": [
         [-96.79699, 32.77667],
@@ -1142,6 +1147,7 @@
         },
         "average": 0.63
       },
+      "rest_stops": [],
       "no_travel": [],
       "checkpoints": [
         {

@@ -27,7 +27,9 @@ export function formatLocalTime(utc: string, timeZone: string): string {
 
 export function formatDuration(seconds: number): string {
   const minutes = Math.round(seconds / 60);
-  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  const [hours, rest] = [Math.floor(minutes / 60), minutes % 60];
+  if (hours === 0) return `${rest} min`;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 }
 
 export function formatMiles(miles: number): string {

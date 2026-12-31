@@ -393,7 +393,7 @@ def test_asks_for_all_hours_of_the_trip_in_mph_and_inches(
 ) -> None:
     routes(provider, made_up_route(STRAIGHT, 30.5))
 
-    plan(api, departure="2027-01-01T09:20")
+    plan(api, departure="2027-01-01T09:20", rest_stops=False)
 
     (request,) = forecast_requests(provider)
     assert b"wind_speed_unit=mph" in request.content

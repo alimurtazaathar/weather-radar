@@ -77,7 +77,7 @@ def test_offers_three_options_quickest_first(
 ) -> None:
     provider.answer(ROUTING, sample("route-chicago-denver"))
 
-    response = plan(api, origin=CHICAGO, destination=DENVER)
+    response = plan(api, origin=CHICAGO, destination=DENVER, rest_stops=False)
 
     assert response.status_code == 200
     body = response.json()
