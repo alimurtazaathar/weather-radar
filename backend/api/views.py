@@ -1,7 +1,4 @@
-import logging
-
 from django.conf import settings
-from django.db import Error, connection
 from rest_framework import serializers
 from rest_framework.decorators import api_view
 from rest_framework.request import Request
@@ -16,9 +13,8 @@ from providers.errors import NoRouteFound, ProviderUnavailable
 from providers.http import Deadline
 from providers.open_meteo import OpenMeteo
 from providers.tomtom import TomTom
+from store.database import is_reachable
 from store.forecasts import StoredForecasts
-
-logger = logging.getLogger(__name__)
 
 # Vercel ends a request after 300 seconds (`maxDuration`) without a usable answer. A
 # service that stops responding at the last moment can double this at worst.
@@ -28,20 +24,7 @@ _SEARCH_LIMIT_S = 15
 
 @api_view(["GET"])
 def health(request: Request) -> Response:
-    return Response(
-        {"status": "ok", "database": "up" if _database_reachable() else "down"}
-    )
-
-
-def _database_reachable() -> bool:
-    try:
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT 1")
-    except Error as error:
-        # The message can name the host and user, so log only the type.
-        logger.warning("Database unreachable: %s", type(error).__name__)
-        return False
-    return True
+    return Response({"status": "ok", "database": "up" if is_reachable() else "down"})
 
 
 class PlacesQuery(serializers.Serializer[None]):
