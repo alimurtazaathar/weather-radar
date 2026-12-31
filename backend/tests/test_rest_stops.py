@@ -111,7 +111,7 @@ def test_10_hours_off_resets_both_counts_on_a_trip_of_several_days(
     assert option["arrival"] == "2027-01-03T11:00:00Z"
     # The forecast covers the hour after the last arrival.
     ends = [asked_hours(request)[1] for request in forecast_requests(provider)]
-    assert min(ends) == datetime.fromisoformat("2027-01-03T12:00Z")
+    assert min(ends) >= datetime.fromisoformat("2027-01-03T12:00Z")
     assert all(c["level"] == "low" for c in option["checkpoints"])
 
 

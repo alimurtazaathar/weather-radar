@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from itertools import pairwise
+from itertools import accumulate, pairwise
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -110,9 +110,17 @@ def _option(planned: PlannedOption) -> dict[str, Any]:
     checkpoints = planned.checkpoints
     checkpoints_m = [c.checkpoint.distance_m for c in checkpoints]
     ends_m = [c.checkpoint.segment_end_m for c in checkpoints[:-1]]
-    breaks_m = sorted([*checkpoints_m[1:-1], *ends_m])
+    rests = planned.rest_stops()
+    # A Rest Stop is there twice: when the truck stops and when it drives on.
+    rests_m = [position.distance_m for position, _ in rests for _ in range(2)]
+    breaks_m = sorted([*checkpoints_m[1:-1], *ends_m, *rests_m])
     shape, indexes = simplified_shape(route, _SHAPE_TOLERANCE_M, breaks_m)
     index_at = dict(zip(breaks_m, indexes, strict=True))
+    seconds = [planned.timeline.seconds_until(at.driving_s) for at in shape]
+    for position, stop in rests:
+        # The later of the two, because it replaced the earlier one.
+        drives_on = position.time + stop.rule.time_off - planned.timeline.departure
+        seconds[index_at[position.distance_m]] = drives_on.total_seconds()
     edges = [0, *(index_at[end] for end in ends_m), len(shape) - 1]
     return {
         "long_detour": planned.option.long_detour,
@@ -123,13 +131,11 @@ def _option(planned: PlannedOption) -> dict[str, Any]:
         "arrival": _utc(planned.timeline.arrival),
         # [lon, lat], as maps expect.
         "shape": [[round(at.point.lon, 5), round(at.point.lat, 5)] for at in shape],
-        # When the truck is at each point of the shape, from departure.
-        "shape_seconds": [
-            round(planned.timeline.since_departure(at.driving_s).total_seconds())
-            for at in shape
-        ],
+        # When the truck is at each point of the shape, from departure. Rounding near a
+        # Rest Stop must not put a point before the one it follows.
+        "shape_seconds": [round(at) for at in accumulate(seconds, max)],
         "risk": _risk(planned.risk),
-        "rest_stops": [_rest_stop(*stop) for stop in planned.rest_stops()],
+        "rest_stops": [_rest_stop(*rest) for rest in rests],
         "no_travel": [
             {"from": _position(start), "to": _position(end)}
             for start, end in planned.no_travel_stretches()

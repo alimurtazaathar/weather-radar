@@ -54,8 +54,9 @@ class Timeline:
         )
         return self.departure + timedelta(seconds=driving_s) + sum(rested, timedelta())
 
-    def since_departure(self, driving_s: float) -> timedelta:
-        return self.clock_at(driving_s) - self.departure
+    def seconds_until(self, driving_s: float) -> float:
+        """Clock time from departure."""
+        return (self.clock_at(driving_s) - self.departure).total_seconds()
 
     @property
     def arrival(self) -> datetime:

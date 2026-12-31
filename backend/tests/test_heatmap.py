@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from itertools import pairwise
 from typing import Any
 
 import httpx
@@ -252,3 +253,27 @@ def test_partly_failed_forecasts_leave_unknown_cells(
 
     risk = body["heatmap"]["levels"]["risk"]
     assert set(risk) == {"0" * 49, "-" * 49}
+
+
+def test_the_truck_stands_still_at_a_rest_stop(
+    api: APIClient, provider: Provider
+) -> None:
+    routes(provider, made_up_route([(0, 0), (500, 0)], 10))
+
+    option = plan(api).json()["options"][0]
+
+    # After 8 hours at 50 mph it rests for 30 minutes.
+    timed = list(zip(option["shape_seconds"], option["shape"], strict=True))
+    (resting,) = [
+        (before, after)
+        for before, after in pairwise(timed)
+        if before[1] == after[1] and before[0] != after[0]
+    ]
+    assert [seconds for seconds, _ in resting] == [8 * 3600, 8 * 3600 + 1800]
+    assert resting[0][1][0] == pytest.approx(-99 + 400 / 54.44, abs=0.001)
+    assert option["shape_seconds"] == sorted(option["shape_seconds"])
+    assert option["shape_seconds"][-1] == 10 * 3600 + 1800
+    # Segments still cover the shape from end to end.
+    ranges = [c["shape_range"] for c in option["checkpoints"]]
+    assert ranges[-1][1] == len(option["shape"]) - 1
+    assert all(a[1] == b[0] for a, b in pairwise(ranges))
