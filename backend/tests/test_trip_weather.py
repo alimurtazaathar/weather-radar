@@ -8,7 +8,7 @@ import httpx
 import pytest
 from rest_framework.test import APIClient
 
-from tests.conftest import Answer, Provider, sample
+from tests.conftest import Provider, sample
 from tests.test_trips import (
     CHICAGO,
     DENVER,
@@ -18,18 +18,19 @@ from tests.test_trips import (
     made_up_route,
     plan,
 )
-from tests.weather import FORECAST, asked_hours, asked_locations, forecast
+from tests.weather import (
+    FORECAST,
+    Answer,
+    asked_hours,
+    asked_locations,
+    forecast,
+)
 
-pytestmark = pytest.mark.usefixtures("now")
+pytestmark = pytest.mark.usefixtures("now", "calm_weather")
 
 # Trips leave at 15:00 UTC, which is 09:00 in Dallas.
 STRAIGHT = [(0.0, 0.0), (100.0, 0.0)]
 NORTHERN = [(0.0, 0.0), (0.0, 50.0), (100.0, 50.0), (100.0, 0.0)]
-
-
-@pytest.fixture(autouse=True)
-def calm_weather(provider: Provider) -> None:
-    provider.answers[FORECAST] = forecast()
 
 
 def routes(provider: Provider, *found: dict[str, Any]) -> None:

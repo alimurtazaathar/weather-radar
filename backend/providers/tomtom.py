@@ -21,10 +21,13 @@ logger = logging.getLogger(__name__)
 _BASE_URL = "https://api.tomtom.com"
 _KG_PER_LB = 0.45359237
 _ROUTING_TIMEOUT_S = 40
+_ROUTE_THROUGH_TIMEOUT_S = 10
 _SEARCH_TIMEOUT_S = 8
 # Long routes sometimes break off mid-response. A retry must still fit the time limit
 # of the whole request.
 _RETRY_WITHIN_S = 15
+# How near a route must pass to a point, as a share of the trip's straight line.
+_PASS_WITHIN = 0.03
 _NO_ROUTE_CODES = {"NO_ROUTE_FOUND", "MAP_MATCHING_FAILURE"}
 
 type _Params = dict[str, str | int | Sequence[str]]
@@ -43,9 +46,46 @@ class TomTom:
         total_weight_lb: int,
         alternatives: int,
     ) -> list[Route]:
-        places = f"{origin.lat},{origin.lon}:{destination.lat},{destination.lon}"
+        return self._truck_routes(
+            [_place(origin), _place(destination)],
+            departure=departure,
+            total_weight_lb=total_weight_lb,
+            alternatives=alternatives,
+            timeout_s=_ROUTING_TIMEOUT_S,
+        )
+
+    def truck_route_through(
+        self,
+        point: Point,
+        origin: Point,
+        destination: Point,
+        *,
+        departure: datetime,
+        total_weight_lb: int,
+    ) -> Route:
+        # A circle lets the truck pass near the point. An exact place would force a stop
+        # there, often down a side road and back.
+        radius_m = round(distance_m(origin, destination) * _PASS_WITHIN)
+        near = f"circle({_place(point)},{radius_m})"
+        return self._truck_routes(
+            [_place(origin), near, _place(destination)],
+            departure=departure,
+            total_weight_lb=total_weight_lb,
+            alternatives=0,
+            timeout_s=_ROUTE_THROUGH_TIMEOUT_S,
+        )[0]
+
+    def _truck_routes(
+        self,
+        places: Sequence[str],
+        *,
+        departure: datetime,
+        total_weight_lb: int,
+        alternatives: int,
+        timeout_s: float,
+    ) -> list[Route]:
         data = self._get(
-            f"/routing/1/calculateRoute/{places}/json",
+            f"/routing/1/calculateRoute/{':'.join(places)}/json",
             {
                 "travelMode": "truck",
                 "vehicleCommercial": "true",
@@ -57,7 +97,7 @@ class TomTom:
                 "routeRepresentation": "encodedPolyline",
                 "extendedRouteRepresentation": ["distance", "travelTime"],
             },
-            timeout_s=_ROUTING_TIMEOUT_S,
+            timeout_s=timeout_s,
         )
         with _unexpected_shape_is_unavailable():
             return [_route(route) for route in data["routes"]]
@@ -118,6 +158,10 @@ def _unexpected_shape_is_unavailable() -> Iterator[None]:
     except (KeyError, IndexError, TypeError) as error:
         logger.warning("TomTom response has an unexpected shape: %r", error)
         raise ProviderUnavailable from None
+
+
+def _place(point: Point) -> str:
+    return f"{point.lat},{point.lon}"
 
 
 def _error_code(body: object) -> str:

@@ -9,7 +9,6 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from tests.conftest import Provider, sample
-from tests.weather import FORECAST, forecast
 
 ROUTING = "/routing/1/calculateRoute/"
 DALLAS = {"lat": 32.7763, "lon": -96.7969}
@@ -19,12 +18,7 @@ DENVER = {"lat": 39.7392, "lon": -104.9849}
 MIAMI = {"lat": 25.7743, "lon": -80.1937}
 SEATTLE = {"lat": 47.6062, "lon": -122.3321}
 
-pytestmark = pytest.mark.usefixtures("now")
-
-
-@pytest.fixture(autouse=True)
-def calm_weather(provider: Provider) -> None:
-    provider.answers[FORECAST] = forecast()
+pytestmark = pytest.mark.usefixtures("now", "calm_weather")
 
 
 def plan(api: APIClient, **changes: Any) -> Any:
@@ -96,6 +90,7 @@ def test_offers_three_options_quickest_first(
             for key in (
                 "id",
                 "long_detour",
+                "generated",
                 "distance_miles",
                 "driving_seconds",
                 "arrival",
@@ -107,6 +102,7 @@ def test_offers_three_options_quickest_first(
     assert summaries[0] == {
         "id": 1,
         "long_detour": False,
+        "generated": False,
         "distance_miles": 1005.61,
         "driving_seconds": 49686,
         "arrival": "2027-01-02T04:48:06Z",

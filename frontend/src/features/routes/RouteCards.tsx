@@ -137,6 +137,9 @@ function RouteCard({
           {option.long_detour && (
             <Chip size="small" color="warning" variant="outlined" label="Long Detour" />
           )}
+          {option.generated && (
+            <Chip size="small" variant="outlined" label="Generated" />
+          )}
         </Stack>
         {verdict && (
           <Typography variant="body2" color="primary">

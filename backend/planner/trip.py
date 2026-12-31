@@ -6,8 +6,14 @@ from datetime import datetime, timedelta
 from itertools import groupby
 
 from planner.checkpoints import Checkpoint, place_checkpoints
+from planner.extra_routes import extra_routes
 from planner.grid import Cell, Grid, finest_grid
-from planner.options import RouteOption, alternatives_to_request, choose_options
+from planner.options import (
+    WANTED,
+    RouteOption,
+    alternatives_to_request,
+    choose_options,
+)
 from planner.timeline import Timeline
 from planner.weather import conditions_at, start_of_hour
 from providers.geo import METERS_PER_MILE, Point
@@ -107,8 +113,21 @@ def plan_trip(
         total_weight_lb=trip.total_weight_lb,
         alternatives=alternatives_to_request(trip.origin, trip.destination),
     )
-    options = _check_weather(trip, choose_options(routes), weather)
-    return TripPlan(trip, options, recommend([option.risk for option in options]))
+    options = choose_options(routes)
+    if len(options) < WANTED:
+        extra = extra_routes(
+            options[0].route,
+            lambda point: routing.truck_route_through(
+                point,
+                trip.origin,
+                trip.destination,
+                departure=trip.departure,
+                total_weight_lb=trip.total_weight_lb,
+            ),
+        )
+        options = choose_options(routes, extra)
+    planned = _check_weather(trip, options, weather)
+    return TripPlan(trip, planned, recommend([option.risk for option in planned]))
 
 
 def _check_weather(

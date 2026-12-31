@@ -60,6 +60,8 @@ export interface Checkpoint {
 export interface RouteOption {
   id: number;
   long_detour: boolean;
+  /** Made by this app, because the routing service returned too few. */
+  generated: boolean;
   distance_miles: number;
   driving_seconds: number;
   /** UTC. */

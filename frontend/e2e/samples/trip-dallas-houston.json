@@ -14,6 +14,7 @@
     {
       "id": 1,
       "long_detour": false,
+      "generated": false,
       "distance_miles": 238.48,
       "driving_seconds": 12406,
       "arrival": "2027-01-01T18:26:46Z",
@@ -395,6 +396,7 @@
     {
       "id": 2,
       "long_detour": false,
+      "generated": false,
       "distance_miles": 274.23,
       "driving_seconds": 16105,
       "arrival": "2027-01-01T19:28:25Z",
@@ -865,6 +867,7 @@
     {
       "id": 3,
       "long_detour": true,
+      "generated": false,
       "distance_miles": 303.07,
       "driving_seconds": 18885,
       "arrival": "2027-01-01T20:14:45Z",

@@ -112,6 +112,7 @@ def _option(planned: PlannedOption) -> dict[str, Any]:
     edges = [0, *breaks, len(shape) - 1]
     return {
         "long_detour": planned.option.long_detour,
+        "generated": planned.option.generated,
         "distance_miles": _miles(route.distance_m),
         "driving_seconds": round(route.driving_s),
         "arrival": _utc(planned.timeline.arrival),

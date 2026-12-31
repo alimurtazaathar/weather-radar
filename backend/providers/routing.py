@@ -63,3 +63,18 @@ class RoutingProvider(Protocol):
         Raises NoRouteFound or ProviderUnavailable.
         """
         ...
+
+    def truck_route_through(
+        self,
+        point: Point,
+        origin: Point,
+        destination: Point,
+        *,
+        departure: datetime,
+        total_weight_lb: int,
+    ) -> Route:
+        """The best route that passes near the point.
+
+        Raises NoRouteFound or ProviderUnavailable.
+        """
+        ...

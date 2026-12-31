@@ -6,8 +6,6 @@ from urllib.parse import parse_qs
 
 import httpx
 
-from tests.conftest import Answer
-
 FORECAST = "/v1/forecast"
 CALM: dict[str, float | None] = {
     "wind_speed_10m": 10,
@@ -17,6 +15,7 @@ CALM: dict[str, float | None] = {
     "snowfall": 0,
 }
 
+type Answer = Callable[[httpx.Request], httpx.Response]
 type Weather = Callable[[float, float, datetime], dict[str, float | None]]
 
 

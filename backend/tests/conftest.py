@@ -1,6 +1,6 @@
 import json
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -12,9 +12,9 @@ from django.db import OperationalError, connection
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-SAMPLES = Path(__file__).parent / "samples"
+from tests.weather import FORECAST, Answer, forecast
 
-type Answer = Callable[[httpx.Request], httpx.Response]
+SAMPLES = Path(__file__).parent / "samples"
 
 
 def sample(name: str) -> Any:
@@ -62,6 +62,11 @@ def provider(monkeypatch: pytest.MonkeyPatch) -> Provider:
     )
     monkeypatch.setattr(time, "sleep", lambda _: None)  # Retries don't wait.
     return provider
+
+
+@pytest.fixture
+def calm_weather(provider: Provider) -> None:
+    provider.answers[FORECAST] = forecast()
 
 
 @pytest.fixture
