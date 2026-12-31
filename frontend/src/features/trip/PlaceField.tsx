@@ -1,5 +1,6 @@
 import { Autocomplete, Button, TextField } from "@mui/material";
 import { useEffect, useState } from "react";
+import { ApiError } from "../../api/client";
 import { type Place, suggestPlaces } from "../../api/trips";
 
 const DEBOUNCE_MS = 350;
@@ -16,7 +17,8 @@ export function PlaceField({ label, value, error, onChange }: Props) {
   const [text, setText] = useState("");
   const [places, setPlaces] = useState<Place[]>([]);
   const [searching, setSearching] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const failed = failure !== null;
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState(false);
 
@@ -26,15 +28,20 @@ export function PlaceField({ label, value, error, onChange }: Props) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new attempt repeats the search.
   useEffect(() => {
     setPlaces([]);
-    setFailed(false);
+    setFailure(null);
     setSearching(searchable);
     if (!searchable) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       suggestPlaces(query, controller.signal)
         .then(setPlaces)
-        .catch(() => {
-          if (!controller.signal.aborted) setFailed(true);
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          setFailure(
+            error instanceof ApiError && error.code === "rate_limited"
+              ? error.message
+              : "Address search is unavailable.",
+          );
         })
         .finally(() => {
           if (!controller.signal.aborted) setSearching(false);
@@ -84,7 +91,7 @@ export function PlaceField({ label, value, error, onChange }: Props) {
           helperText={
             failed ? (
               <>
-                Address search is unavailable.{" "}
+                {failure}{" "}
                 <Button
                   size="small"
                   // Keep the cursor in the field, so the list opens there.

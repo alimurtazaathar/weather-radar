@@ -267,6 +267,31 @@ test("offers another search when suggestions fail", async ({ page }) => {
   await expect(page.getByRole("option", { name: "Dallas, TX" })).toBeVisible();
 });
 
+test("a failed search leaves the rest of the form usable", async ({ page }) => {
+  const limited = "Too many requests. Try again in 40 seconds.";
+  let failing = true;
+  await page.route("**/api/v1/places?*", (route) =>
+    failing
+      ? route.fulfill({
+          status: 429,
+          json: { error: { code: "rate_limited", message: limited, fields: {} } },
+        })
+      : route.fallback(),
+  );
+  await page.route("**/api/v1/trips", (route) => route.fulfill({ json: trip }));
+  await page.getByRole("combobox", { name: "Origin" }).fill("dallas");
+  await expect(page.getByText(limited)).toBeVisible();
+
+  failing = false;
+  await choosePlace(page, "Destination", "houst", "Houston, TX");
+  await page.getByLabel("Load (lb)").fill("40,000");
+  await page.getByRole("button", { name: "Search again" }).click();
+  await page.getByRole("option", { name: "Dallas, TX" }).click();
+  await page.getByRole("button", { name: "Find routes" }).click();
+
+  await expect(page.getByRole("heading", { name: "Route 1" })).toBeVisible();
+});
+
 test("changing a chosen place's text drops the choice", async ({ page }) => {
   await fillTrip(page);
   await page.getByRole("combobox", { name: "Origin" }).fill("Dallas");
