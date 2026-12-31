@@ -10,6 +10,7 @@ import {
 import type { Checkpoint, RestStop, RouteOption } from "../../api/trips";
 import { formatDuration } from "../../format";
 import { LEVELS, levelOf, UNKNOWN } from "../risk/levels";
+import { isFaded } from "../routes/selection";
 
 const SOURCE = "routes";
 const HIT_LAYER = "routes-hit";
@@ -242,7 +243,7 @@ export function styleRouteMarkers(
   for (const [id, marker] of markers) {
     const element = marker.getElement();
     element.ariaPressed = String(id === selectedId);
-    element.classList.toggle("faded", selectedId !== null && id !== selectedId);
+    element.classList.toggle("faded", isFaded(id, selectedId));
   }
 }
 
@@ -262,7 +263,7 @@ function collection(
         properties: {
           id: option.id,
           level,
-          faded: selectedId !== null && option.id !== selectedId,
+          faded: isFaded(option.id, selectedId),
         },
         geometry: {
           type: "LineString",

@@ -1,5 +1,6 @@
 import { type Map as MapLibreMap, Marker } from "maplibre-gl";
 import type { RouteOption } from "../../api/trips";
+import { isFaded } from "../routes/selection";
 import "./trucks.css";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -37,10 +38,7 @@ export function addTrucks(map: MapLibreMap, options: RouteOption[]) {
     },
     highlight(selectedId: number | null) {
       for (const { option, element } of trucks) {
-        element.classList.toggle(
-          "faded",
-          selectedId !== null && option.id !== selectedId,
-        );
+        element.classList.toggle("faded", isFaded(option.id, selectedId));
       }
     },
     remove() {

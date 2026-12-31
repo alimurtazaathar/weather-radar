@@ -17,6 +17,7 @@ import { LEVELS, UNKNOWN } from "../risk/levels";
 import type { PlannedTrip } from "../trip/TripForm";
 import { CheckpointList } from "./CheckpointList";
 import { DontDepart, stretchText } from "./DontDepart";
+import { isFaded } from "./selection";
 
 const WANTED = 3;
 
@@ -102,7 +103,7 @@ export function RouteCards({
           option={option}
           timeZone={destination.time_zone}
           selected={option.id === selectedId}
-          faded={selectedId !== null && option.id !== selectedId}
+          faded={isFaded(option.id, selectedId)}
           onSelect={() => onSelect(option.id)}
           verdict={
             option === best
