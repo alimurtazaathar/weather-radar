@@ -10,6 +10,10 @@ from providers.geo import Point
 HOUR = timedelta(hours=1)
 
 
+def start_of_hour(moment: datetime) -> datetime:
+    return moment.replace(minute=0, second=0, microsecond=0)
+
+
 @dataclass(frozen=True)
 class HourlyForecast:
     """One place's forecast at each whole hour from `start`. `None` means missing.

@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from django.utils import timezone
 
 from providers.geo import Point
-from providers.weather import HOUR, HourlyForecast, WeatherProvider
+from providers.weather import HOUR, HourlyForecast, WeatherProvider, start_of_hour
 from store.database import attempt
 from store.models import StoredForecast
 
@@ -37,7 +37,7 @@ class StoredForecasts:
 def _whole_days(start: datetime, end: datetime) -> tuple[datetime, datetime]:
     """Rounded out to UTC days, so trips at other times of the day can use them too."""
     day_end = end.replace(hour=23)
-    limit = timezone.now().replace(minute=0, second=0, microsecond=0) + _ROUND_UP_WITHIN
+    limit = start_of_hour(timezone.now()) + _ROUND_UP_WITHIN
     return start.replace(hour=0), max(end, min(day_end, limit))
 
 

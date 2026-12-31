@@ -10,6 +10,7 @@ from api.trips import TripRequest, trip_response
 from planner.time_zones import us_time_zone
 from planner.trip import ForecastUnavailable, plan_trip
 from providers.errors import NoRouteFound, ProviderUnavailable
+from providers.geocoding import GeocodingProvider
 from providers.http import Deadline
 from providers.open_meteo import OpenMeteo
 from providers.tomtom import TomTom
@@ -37,8 +38,9 @@ def places(request: Request) -> Response:
     query = PlacesQuery(data=request.query_params)
     query.is_valid(raise_exception=True)
     check_limits(request, PLACES)
+    search: GeocodingProvider = _tomtom(Deadline(_SEARCH_LIMIT_S))
     try:
-        found = _tomtom(Deadline(_SEARCH_LIMIT_S)).suggest(query.validated_data["q"])
+        found = search.suggest(query.validated_data["q"])
     except ProviderUnavailable:
         raise ServiceUnavailable("Address search is unavailable. Try again.") from None
     return Response(

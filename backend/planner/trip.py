@@ -22,11 +22,11 @@ from planner.options import (
     choose_options,
 )
 from planner.timeline import RestStop, Timeline, required_rest_stops
-from planner.weather import conditions_at, start_of_hour
+from planner.weather import conditions_at
 from providers.geo import METERS_PER_MILE, Point
 from providers.http import Deadline
 from providers.routing import RoutingProvider
-from providers.weather import HOUR, WeatherProvider
+from providers.weather import HOUR, WeatherProvider, start_of_hour
 from risk import (
     Assessment,
     Conditions,

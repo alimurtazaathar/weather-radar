@@ -26,10 +26,6 @@ def conditions_at(forecast: HourlyForecast | None, moment: datetime) -> Conditio
     )
 
 
-def start_of_hour(moment: datetime) -> datetime:
-    return moment.replace(minute=0, second=0, microsecond=0)
-
-
 def _between(before: float | None, after: float | None, share: float) -> float | None:
     if before is None or share == 0:
         return before
