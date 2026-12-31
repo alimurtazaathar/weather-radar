@@ -41,7 +41,8 @@ Each Checkpoint gets the level of its worst hazard:
 - Anything less is Low.
 - With a Load over 30,000 lb, wind from 45 mph is No Travel. Over 40,000 lb, wind from 35 mph is Severe.
 - Gusts never change the level. They add a warning from 46 mph and a stronger one from 58 mph.
-- A missing forecast is Unknown, never Low. If another hazard is already No Travel, that still shows.
+- If the forecast for any hazard is missing, the Checkpoint is Unknown, never Low. If another hazard is already Severe or No Travel, that level still shows. The heatmap's overall layer works the same way.
+- If no Checkpoint has any forecast at all, planning fails with a message instead of a recommendation.
 
 The rules are in `backend/risk/rules.py`. The page only displays their results.
 

@@ -25,7 +25,7 @@ The mean **Risk Level** of a **Route Option**, weighted by **Segment** miles, co
 _Avoid_: Risk score
 
 **Unknown**:
-The state of a **Checkpoint** with no available forecast. It is not a **Risk Level** and is never shown as Low.
+The state of a **Checkpoint** whose forecast is missing or incomplete, unless a known hazard is already Severe or No Travel. It is not a **Risk Level** and is never shown as Low.
 _Avoid_: No data, N/A
 
 **Long Detour**:

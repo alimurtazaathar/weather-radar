@@ -44,7 +44,7 @@ _FORECAST_REACH = timedelta(days=7)
 
 
 class ForecastUnavailable(Exception):
-    """No Checkpoint of any Route Option has a usable forecast."""
+    """No Checkpoint of any Route Option has any forecast value."""
 
 
 @dataclass(frozen=True)
@@ -201,8 +201,8 @@ def _check_weather(
         ]
         risk = summarize(segments, timeline.travel_time)
         planned.append(PlannedOption(option, timeline, checkpoints, risk))
-    if all(
-        c.assessment.level is None for option in planned for c in option.checkpoints
+    if not any(
+        c.conditions.any_known() for option in planned for c in option.checkpoints
     ):
         raise ForecastUnavailable
     return planned, heatmap(grid, cells, forecasts, trip.departure, trip.load_lb)

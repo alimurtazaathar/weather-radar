@@ -100,6 +100,10 @@ class Conditions:
     snow_in: float | None
     gust_mph: float | None = None
 
+    def any_known(self) -> bool:
+        values = (self.wind_mph, self.rain_in, self.snow_in, self.gust_mph)
+        return any(_exact(value) is not None for value in values)
+
 
 @dataclass(frozen=True, slots=True)
 class Assessment:
@@ -171,7 +175,7 @@ def level_ranges(hazard: Hazard, load_lb: float) -> dict[RiskLevel, str | None]:
 
 
 def worst_level(levels: Iterable[RiskLevel | None]) -> RiskLevel | None:
-    """Unknown if any level is, unless another is already No Travel."""
+    """Unknown if any level is, unless another is already Severe or No Travel."""
     worst = RiskLevel.LOW
     unknown = False
     for level in levels:
@@ -179,7 +183,7 @@ def worst_level(levels: Iterable[RiskLevel | None]) -> RiskLevel | None:
             unknown = True
         elif level > worst:
             worst = level
-    return None if unknown and worst is not RiskLevel.NO_TRAVEL else worst
+    return None if unknown and worst < RiskLevel.SEVERE else worst
 
 
 def gust_warning(gust_mph: float | None) -> GustWarning | None:

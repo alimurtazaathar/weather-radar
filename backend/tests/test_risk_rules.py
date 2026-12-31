@@ -195,7 +195,8 @@ def test_gusts_warn_without_changing_the_level(
         calm(rain_in=None),
         calm(snow_in=None),
         calm(wind_mph=float("nan")),
-        calm(wind_mph=46, rain_in=None),
+        calm(wind_mph=44, rain_in=None),
+        calm(rain_in=0.49, snow_in=None),
     ],
 )
 def test_missing_data_is_unknown(conditions: Conditions) -> None:
@@ -206,11 +207,47 @@ def test_missing_data_is_unknown(conditions: Conditions) -> None:
     assert assessment.reason == "Forecast unavailable"
 
 
-def test_missing_data_does_not_hide_a_known_no_travel_hazard() -> None:
-    assessment = assess(calm(wind_mph=60, snow_in=None), LIGHT)
+@pytest.mark.parametrize(
+    ("conditions", "load", "level", "hazard", "reason"),
+    [
+        (
+            calm(wind_mph=60, snow_in=None),
+            LIGHT,
+            NO_TRAVEL,
+            Hazard.WIND,
+            "Wind of 55 mph or more",
+        ),
+        (
+            calm(wind_mph=46, rain_in=None),
+            LIGHT,
+            SEVERE,
+            Hazard.WIND,
+            "Wind of 45 mph or more",
+        ),
+        (
+            calm(wind_mph=36, snow_in=None),
+            40_001,
+            SEVERE,
+            Hazard.WIND,
+            "Wind of 35 mph or more with a Load over 40,000 lb",
+        ),
+        (
+            calm(wind_mph=None, snow_in=2),
+            LIGHT,
+            SEVERE,
+            Hazard.SNOW,
+            "Snow of 2.0 in/hr or more",
+        ),
+    ],
+)
+def test_missing_data_does_not_hide_a_known_danger(
+    conditions: Conditions, load: int, level: RiskLevel, hazard: Hazard, reason: str
+) -> None:
+    assessment = assess(conditions, load)
 
-    assert assessment.level is NO_TRAVEL
-    assert assessment.hazard is Hazard.WIND
+    assert assessment.level is level
+    assert assessment.hazard is hazard
+    assert assessment.reason == reason
 
 
 def test_a_single_hazard_can_be_rated_alone() -> None:
@@ -219,3 +256,5 @@ def test_a_single_hazard_can_be_rated_alone() -> None:
     assert hazard_level(Hazard.SNOW, None, 30_001) is None
     assert worst_level([MODERATE, HIGH, LOW]) is HIGH
     assert worst_level([MODERATE, None, LOW]) is None
+    assert worst_level([HIGH, None, LOW]) is None
+    assert worst_level([None, SEVERE, LOW]) is SEVERE

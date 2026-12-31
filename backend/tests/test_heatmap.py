@@ -128,6 +128,18 @@ def test_missing_forecasts_are_marked_and_never_low(
     }
 
 
+def test_the_overall_layer_shows_a_known_severe_despite_missing_values(
+    api: APIClient, provider: Provider
+) -> None:
+    provider.answers[FORECAST] = forecast(lambda *_: {"rain": 0.6, "snowfall": None})
+    routes(provider, made_up_route([(0, 0), (100, 0)], 2))
+
+    levels = plan(api).json()["heatmap"]["levels"]
+
+    assert set(levels["risk"]) == {"3" * 49}
+    assert set(levels["snow"]) == {"-" * 49}
+
+
 def test_the_legend_gives_each_level_with_load_rules(
     api: APIClient, provider: Provider
 ) -> None:

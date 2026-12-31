@@ -19,6 +19,7 @@ from tests.test_trips import (
     plan,
 )
 from tests.weather import (
+    CALM,
     FORECAST,
     Answer,
     asked_hours,
@@ -346,7 +347,7 @@ def test_still_plans_when_part_of_the_forecast_fails(
             429, json={"error": True, "reason": "Daily API request limit exceeded."}
         ),
         lambda _: httpx.Response(200, json={"hourly": {}}),
-        forecast(lambda *_: {"wind_speed_10m": None}),
+        forecast(lambda *_: dict.fromkeys(CALM)),
     ],
 )
 def test_total_weather_failure_gives_no_recommendation(
@@ -361,6 +362,25 @@ def test_total_weather_failure_gives_no_recommendation(
     error = response.json()["error"]
     assert error["code"] == "service_unavailable"
     assert "forecast" in error["message"]
+
+
+@pytest.mark.parametrize(
+    ("known", "level"), [({"snowfall": 2.5}, "severe"), ({}, None)]
+)
+def test_still_plans_when_one_kind_of_weather_is_missing_everywhere(
+    api: APIClient,
+    provider: Provider,
+    known: dict[str, float | None],
+    level: str | None,
+) -> None:
+    provider.answers[FORECAST] = forecast(lambda *_: {"wind_speed_10m": None, **known})
+    routes(provider, made_up_route(STRAIGHT, 2))
+
+    response = plan(api)
+
+    assert response.status_code == 200
+    checkpoints = response.json()["options"][0]["checkpoints"]
+    assert {c["level"] for c in checkpoints} == {level}
 
 
 def test_retries_when_too_many_requests_run_at_once(
