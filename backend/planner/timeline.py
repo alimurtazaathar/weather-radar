@@ -15,7 +15,7 @@ class RestRule:
 
 
 # For a solo driver who sets off fully rested.
-BREAK = RestRule(
+SHORT_REST = RestRule(
     driving_s=8 * 3600,
     time_off=timedelta(minutes=30),
     reason="30 minutes off after 8 hours of driving",
@@ -76,13 +76,13 @@ def required_rest_stops(driving_s: float) -> tuple[RestStop, ...]:
     stops: list[RestStop] = []
     last_rest = last_daily_rest = 0
     while True:
-        break_due = last_rest + BREAK.driving_s
+        short_rest_due = last_rest + SHORT_REST.driving_s
         daily_rest_due = last_daily_rest + DAILY_REST.driving_s
-        due = min(break_due, daily_rest_due)
+        due = min(short_rest_due, daily_rest_due)
         if due >= driving_s:
             return tuple(stops)
-        # 10 hours off also counts as the break, so it wins when both are due.
-        rule = DAILY_REST if due == daily_rest_due else BREAK
+        # 10 hours off also counts as the short rest, so it wins when both are due.
+        rule = DAILY_REST if due == daily_rest_due else SHORT_REST
         stops.append(RestStop(due, rule))
         last_rest = due
         if rule is DAILY_REST:

@@ -10,17 +10,17 @@ WANTED = 3
 MAX_SHARED = 0.8
 LONG_DETOUR_RATIO = 1.4
 
-# Many alternatives on a very long trip take too long and can break off.
+# Many routes on a very long trip take too long and can break off.
 _LONG_TRIP_M = 1000 * METERS_PER_MILE
-_ALTERNATIVES = 5
-_LONG_TRIP_ALTERNATIVES = 3
+_MORE = 5
+_MORE_ON_LONG_TRIP = 3
 
 # Two routes share a stretch of road when they pass within about 100 m of each other.
 _CELL_DEGREES = 0.001
 _CELL_STEP_M = 50
 _SAMPLE_STEP_M = 500
 
-# Meeting its own path again this soon is a loop at an interchange or a sharp bend.
+# Meeting its own road again this soon is a loop at an interchange or a sharp bend.
 _LOOP_M = 2000
 _MAX_RETRACED_M = METERS_PER_MILE
 
@@ -33,10 +33,11 @@ class RouteOption:
     generated: bool
 
 
-def alternatives_to_request(origin: Point, destination: Point) -> int:
+def routes_to_request(origin: Point, destination: Point) -> int:
+    """How many to ask for besides the best one."""
     if distance_m(origin, destination) > _LONG_TRIP_M:
-        return _LONG_TRIP_ALTERNATIVES
-    return _ALTERNATIVES
+        return _MORE_ON_LONG_TRIP
+    return _MORE
 
 
 def choose_options(

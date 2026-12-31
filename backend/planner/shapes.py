@@ -10,11 +10,11 @@ _METERS_PER_DEGREE = 111_195
 
 
 def simplified_shape(
-    route: Route, tolerance_m: float, breaks_m: Sequence[float]
+    route: Route, tolerance_m: float, splits_m: Sequence[float]
 ) -> tuple[list[RoutePosition], list[int]]:
-    """The route's shape with a point added at each break, and those points' indexes.
+    """The route's shape with a point added at each split, and those points' indexes.
 
-    Breaks are distances from the origin, in order, inside the route.
+    Splits are distances from the origin, in order, inside the route.
     """
     line = [
         (route.distances_m[i], RoutePosition(route.points[i], route.times_s[i]))
@@ -23,8 +23,8 @@ def simplified_shape(
     shape: list[RoutePosition] = []
     indexes: list[int] = []
     for distance_m, position in line:
-        while len(indexes) < len(breaks_m) and breaks_m[len(indexes)] < distance_m:
-            added = route.position_at(breaks_m[len(indexes)])
+        while len(indexes) < len(splits_m) and splits_m[len(indexes)] < distance_m:
+            added = route.position_at(splits_m[len(indexes)])
             indexes.append(len(shape))
             shape.append(added)
         shape.append(position)

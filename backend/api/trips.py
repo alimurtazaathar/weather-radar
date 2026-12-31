@@ -117,9 +117,9 @@ def _option(planned: PlannedOption) -> dict[str, Any]:
     rests = planned.rest_stops()
     # A Rest Stop is there twice: when the truck stops and when it drives on.
     rests_m = [position.distance_m for position, _ in rests for _ in range(2)]
-    breaks_m = sorted([*checkpoints_m[1:-1], *ends_m, *rests_m])
-    shape, indexes = simplified_shape(route, _SHAPE_TOLERANCE_M, breaks_m)
-    index_at = dict(zip(breaks_m, indexes, strict=True))
+    splits_m = sorted([*checkpoints_m[1:-1], *ends_m, *rests_m])
+    shape, indexes = simplified_shape(route, _SHAPE_TOLERANCE_M, splits_m)
+    index_at = dict(zip(splits_m, indexes, strict=True))
     seconds = [planned.timeline.seconds_until(at.driving_s) for at in shape]
     for position, stop in rests:
         # The later of the two, because it replaced the earlier one.

@@ -18,7 +18,7 @@ from planner.grid import finest_grid
 from planner.options import (
     WANTED,
     RouteOption,
-    alternatives_to_request,
+    routes_to_request,
     choose_options,
 )
 from planner.timeline import RestStop, Timeline, required_rest_stops
@@ -134,7 +134,7 @@ def plan_trip(
         trip.destination,
         departure=trip.departure,
         total_weight_lb=trip.total_weight_lb,
-        alternatives=alternatives_to_request(trip.origin, trip.destination),
+        alternatives=routes_to_request(trip.origin, trip.destination),
     )
     options = choose_options(routes)
     if len(options) < WANTED:
@@ -166,13 +166,13 @@ def _check_weather(
             driving_s,
             required_rest_stops(driving_s) if trip.rest_stops else (),
         )
-        stops = [
+        checkpoints = [
             (checkpoint, _position(option, timeline, checkpoint.distance_m))
             for checkpoint in place_checkpoints(
                 option.route.distance_m, trip.checkpoint_interval_miles
             )
         ]
-        timed.append((option, timeline, stops))
+        timed.append((option, timeline, checkpoints))
     # Checkpoints lie on the routes, so the Corridor's cells hold them all.
     points = [point for option in options for point in points_along(option.route)]
     grid = finest_grid(lambda grid: corridor_cells(grid, points))
@@ -198,14 +198,14 @@ def _check_weather(
         )
 
     planned = []
-    for option, timeline, stops in timed:
-        checkpoints = [result(*stop) for stop in stops]
+    for option, timeline, places in timed:
+        results = [result(*place) for place in places]
         segments = [
             Segment(c.checkpoint.segment_m / METERS_PER_MILE, c.assessment.level)
-            for c in checkpoints
+            for c in results
         ]
         risk = summarize(segments, timeline.travel_time)
-        planned.append(PlannedOption(option, timeline, checkpoints, risk))
+        planned.append(PlannedOption(option, timeline, results, risk))
     if not any(
         c.conditions.any_known() for option in planned for c in option.checkpoints
     ):

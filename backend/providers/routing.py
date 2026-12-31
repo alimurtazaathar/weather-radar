@@ -16,7 +16,7 @@ class RoutePosition(NamedTuple):
 
 @dataclass(frozen=True)
 class Route:
-    """A drivable path. `distances_m` and `times_s` are running totals at each point.
+    """A drivable way between two places. `distances_m` and `times_s` are running totals at each point.
 
     Times are the routing service's own estimate of driving time, without Rest Stops.
     """
