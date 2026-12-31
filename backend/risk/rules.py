@@ -117,11 +117,7 @@ class Assessment:
 
 def assess(conditions: Conditions, load_lb: float) -> Assessment:
     """Rate a Checkpoint and explain what decided it. Ties name wind, then rain."""
-    levels = {
-        Hazard.WIND: hazard_level(Hazard.WIND, conditions.wind_mph, load_lb),
-        Hazard.RAIN: hazard_level(Hazard.RAIN, conditions.rain_in, load_lb),
-        Hazard.SNOW: hazard_level(Hazard.SNOW, conditions.snow_in, load_lb),
-    }
+    levels = hazard_levels(conditions, load_lb)
     level = worst_level(levels.values())
     hazard = None
     if level is None:
@@ -132,6 +128,21 @@ def assess(conditions: Conditions, load_lb: float) -> Assessment:
         hazard = next(name for name, rated in levels.items() if rated is level)
         reason = _reason(hazard, level, conditions.wind_mph, load_lb)
     return Assessment(level, hazard, reason, gust_warning(conditions.gust_mph))
+
+
+def hazard_levels(
+    conditions: Conditions, load_lb: float
+) -> dict[Hazard, RiskLevel | None]:
+    """Rate every hazard on its own, load rules included. `None` is Unknown."""
+    amounts = {
+        Hazard.WIND: conditions.wind_mph,
+        Hazard.RAIN: conditions.rain_in,
+        Hazard.SNOW: conditions.snow_in,
+    }
+    return {
+        hazard: hazard_level(hazard, amount, load_lb)
+        for hazard, amount in amounts.items()
+    }
 
 
 def hazard_level(

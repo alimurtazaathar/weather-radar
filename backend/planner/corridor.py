@@ -10,7 +10,7 @@ from planner.weather import conditions_at
 from providers.geo import METERS_PER_MILE, Point
 from providers.routing import Route
 from providers.weather import HOUR, HourlyForecast
-from risk import Hazard, RiskLevel, hazard_level, worst_level
+from risk import Hazard, RiskLevel, hazard_levels, worst_level
 
 # The slider covers this long after departure, both ends included.
 HEATMAP_HOURS = 48
@@ -86,11 +86,9 @@ def _cell_levels(
     hours: Sequence[datetime],
     load_lb: int,
 ) -> CellLevels:
-    weather = [conditions_at(forecast, hour) for hour in hours]
-    by_hazard = {
-        Hazard.WIND: [hazard_level(Hazard.WIND, w.wind_mph, load_lb) for w in weather],
-        Hazard.RAIN: [hazard_level(Hazard.RAIN, w.rain_in, load_lb) for w in weather],
-        Hazard.SNOW: [hazard_level(Hazard.SNOW, w.snow_in, load_lb) for w in weather],
-    }
-    overall = [worst_level(levels) for levels in zip(*by_hazard.values(), strict=True)]
-    return CellLevels(cell, overall, by_hazard)
+    rated = [hazard_levels(conditions_at(forecast, hour), load_lb) for hour in hours]
+    return CellLevels(
+        cell,
+        overall=[worst_level(levels.values()) for levels in rated],
+        by_hazard={hazard: [levels[hazard] for levels in rated] for hazard in Hazard},
+    )
