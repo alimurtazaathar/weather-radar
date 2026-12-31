@@ -14,6 +14,7 @@ import httpx
 from providers.errors import NoRouteFound, ProviderUnavailable
 from providers.geo import Point, distance_m
 from providers.geocoding import Place
+from providers.http import Deadline, fetch
 from providers.routing import Route
 
 logger = logging.getLogger(__name__)
@@ -23,9 +24,10 @@ _KG_PER_LB = 0.45359237
 _ROUTING_TIMEOUT_S = 40
 _ROUTE_THROUGH_TIMEOUT_S = 10
 _SEARCH_TIMEOUT_S = 8
-# Long routes sometimes break off mid-response. A retry must still fit the time limit
-# of the whole request.
+# A slower failure isn't retried, to leave time for the forecasts.
 _RETRY_WITHIN_S = 15
+# The service allows a few requests a second and says to wait this long.
+_WAIT_WHEN_BUSY_S = 1
 # How near a route must pass to a point, as a share of the trip's straight line.
 _PASS_WITHIN = 0.03
 _NO_ROUTE_CODES = {"NO_ROUTE_FOUND", "MAP_MATCHING_FAILURE"}
@@ -34,8 +36,9 @@ type _Params = dict[str, str | int | Sequence[str]]
 
 
 class TomTom:
-    def __init__(self, api_key: str) -> None:
+    def __init__(self, api_key: str, deadline: Deadline) -> None:
         self._api_key = api_key
+        self._deadline = deadline
 
     def truck_routes(
         self,
@@ -131,13 +134,31 @@ class TomTom:
         # Never log the URL or the exception text: both can hold the key.
         params = {**params, "key": self._api_key}
         started = time.monotonic()
+
+        def send() -> httpx.Response:
+            return fetch(
+                "GET",
+                _BASE_URL + path,
+                params=params,
+                deadline=self._deadline,
+                timeout_s=timeout_s,
+            )
+
+        def may_retry() -> bool:
+            return time.monotonic() - started <= _RETRY_WITHIN_S
+
         try:
             try:
-                response = httpx.get(_BASE_URL + path, params=params, timeout=timeout_s)
+                response = send()
             except httpx.RemoteProtocolError:
-                if time.monotonic() - started > _RETRY_WITHIN_S:
+                # Long routes sometimes break off mid-response.
+                if not may_retry():
                     raise
-                response = httpx.get(_BASE_URL + path, params=params, timeout=timeout_s)
+                response = send()
+            else:
+                busy = response.status_code == 429 or response.is_server_error
+                if busy and may_retry() and self._deadline.sleep(_WAIT_WHEN_BUSY_S):
+                    response = send()
             body = response.json()
         except (httpx.HTTPError, ValueError) as error:
             logger.warning("TomTom request failed: %s", type(error).__name__)

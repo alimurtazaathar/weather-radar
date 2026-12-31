@@ -2,7 +2,6 @@
 
 import logging
 import random
-import time
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -12,6 +11,7 @@ from typing import Any
 import httpx
 
 from providers.geo import Point
+from providers.http import Deadline, fetch
 from providers.weather import HourlyForecast
 
 logger = logging.getLogger(__name__)
@@ -23,15 +23,23 @@ _LOCATIONS_PER_REQUEST = 100
 _REQUESTS_AT_ONCE = 3
 _TIMEOUT_S = 15
 _WAITS_BEFORE_RETRY_S = (0.5, 1.5)
+# The quota is shared with other apps on the same address, so it can run out. Waiting
+# out the rest of a minute is worth it at most this long.
+_LONGEST_WAIT_S = 20
 
 
 class OpenMeteo:
+    def __init__(self, deadline: Deadline) -> None:
+        self._deadline = deadline
+
     def forecasts(
         self, points: Sequence[Point], start: datetime, end: datetime
     ) -> Mapping[Point, HourlyForecast]:
         batches = list(batched(points, _LOCATIONS_PER_REQUEST, strict=False))
         with ThreadPoolExecutor(_REQUESTS_AT_ONCE) as pool:
-            answers = pool.map(lambda batch: _fetch(batch, start, end), batches)
+            answers = pool.map(
+                lambda batch: _fetch(batch, start, end, self._deadline), batches
+            )
             return {
                 point: forecast
                 for batch, forecasts in zip(batches, answers, strict=True)
@@ -40,7 +48,7 @@ class OpenMeteo:
 
 
 def _fetch(
-    points: Sequence[Point], start: datetime, end: datetime
+    points: Sequence[Point], start: datetime, end: datetime, deadline: Deadline
 ) -> list[HourlyForecast]:
     """One forecast per point, or none at all if the request fails."""
     form = {
@@ -54,10 +62,13 @@ def _fetch(
         "start_hour": _hour(start),
         "end_hour": _hour(end),
     }
-    for wait in (*_WAITS_BEFORE_RETRY_S, None):
+    for wait_s in (*_WAITS_BEFORE_RETRY_S, None):
+        asked_wait_s = 0.0
         try:
             # Sent as a form, because a long list of places doesn't fit in a URL.
-            response = httpx.post(_URL, data=form, timeout=_TIMEOUT_S)
+            response = fetch(
+                "POST", _URL, data=form, deadline=deadline, timeout_s=_TIMEOUT_S
+            )
         except httpx.HTTPError as error:
             logger.warning("Open-Meteo request failed: %s", type(error).__name__)
         else:
@@ -66,19 +77,22 @@ def _fetch(
             logger.warning(
                 "Open-Meteo answered %s: %s", response.status_code, response.text[:200]
             )
-            if not _worth_retrying(response):
+            if not (response.is_server_error or response.status_code == 429):
                 break
-        if wait is not None:
-            # Uneven waits, so requests refused together don't return together.
-            time.sleep(wait * random.uniform(0.5, 1.5))
+            asked_wait_s = _asked_to_wait_s(response)
+        if wait_s is None or asked_wait_s > _LONGEST_WAIT_S:
+            break
+        # Uneven waits, so requests refused together don't return together.
+        if not deadline.sleep(max(wait_s, asked_wait_s) + random.uniform(0, 1)):
+            break
     return []
 
 
-def _worth_retrying(response: httpx.Response) -> bool:
-    """A used-up quota needs a minute or more, too long to wait here."""
-    return response.is_server_error or (
-        response.status_code == 429 and "concurrent" in response.text
-    )
+def _asked_to_wait_s(response: httpx.Response) -> float:
+    try:
+        return float(response.headers.get("retry-after", 0))
+    except ValueError:
+        return 0
 
 
 def _read(response: httpx.Response, wanted: int) -> list[HourlyForecast]:

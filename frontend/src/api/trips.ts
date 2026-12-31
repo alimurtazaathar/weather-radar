@@ -131,7 +131,9 @@ export async function suggestPlaces(
   text: string,
   signal: AbortSignal,
 ): Promise<Place[]> {
-  const query = new URLSearchParams({ q: text });
+  // Searches are limited, so spelling the same text one way makes better use of caches.
+  const q = text.toLowerCase().replace(/\s+/g, " ");
+  const query = new URLSearchParams({ q });
   const { places } = await request<{ places: Place[] }>(`/places?${query}`, { signal });
   return places;
 }

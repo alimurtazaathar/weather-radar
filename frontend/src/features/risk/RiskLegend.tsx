@@ -16,15 +16,21 @@ export function RiskLegend({ layer, ranges }: Props) {
   return (
     <Paper
       sx={{
-        position: "absolute",
+        // Below a phone's small map, over a larger one.
+        position: { md: "absolute" },
+        borderRadius: { xs: 0, md: 1 },
         top: 8,
         left: 8,
-        maxWidth: "calc(100% - 16px)",
         px: 1.25,
         py: 0.75,
       }}
     >
-      <Typography component="h2" variant="caption" sx={{ fontWeight: 700 }}>
+      <Typography
+        component="h2"
+        variant="caption"
+        // The buttons just below say the same on a phone.
+        sx={{ fontWeight: 700, display: { xs: "none", md: "block" } }}
+      >
         {name}
       </Typography>
       <Box
@@ -34,7 +40,6 @@ export function RiskLegend({ layer, ranges }: Props) {
           m: 0,
           p: 0,
           display: "flex",
-          // In rows at the top of a phone's small map.
           flexDirection: { xs: "row", md: "column" },
           flexWrap: "wrap",
           columnGap: 1.5,
@@ -52,7 +57,15 @@ export function RiskLegend({ layer, ranges }: Props) {
             <LevelDot level={level} />
             {level.name}
             {range && level.id !== "unknown" && (
-              <Box component="span" sx={{ ml: "auto", pl: { md: 1.5 }, opacity: 0.75 }}>
+              <Box
+                component="span"
+                sx={{
+                  display: { xs: "none", md: "inline" },
+                  ml: "auto",
+                  pl: 1.5,
+                  opacity: 0.75,
+                }}
+              >
                 {range[level.id] ?? "not with this Load"}
               </Box>
             )}

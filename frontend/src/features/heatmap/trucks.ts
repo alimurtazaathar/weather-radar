@@ -8,15 +8,22 @@ const TRUCK =
 
 /** A truck on each route. Returns the ways to move, fade and remove them. */
 export function addTrucks(map: MapLibreMap, options: RouteOption[]) {
-  const trucks = options.map((option, index) => {
+  const southToNorth = options.toSorted(
+    (a, b) => middleLatitude(a) - middleLatitude(b),
+  );
+  const trucks = options.map((option) => {
     const element = document.createElement("div");
     element.className = "truck-marker";
     element.role = "img";
     element.ariaLabel = `Truck on Route ${option.id}`;
     element.append(icon(), String(option.id));
-    // Different heights keep all of them readable where they share a road.
-    const height = 7 + index * 25;
+    // Different heights keep all of them readable where they share a road, and the
+    // tallest in the north keeps them apart elsewhere.
+    const place = southToNorth.indexOf(option);
+    const height = 7 + place * 25;
     element.style.setProperty("--height", `${height}px`);
+    // The poles of higher ones pass behind.
+    element.style.zIndex = String(options.length - place);
     const marker = new Marker({ element, anchor: "bottom", offset: [0, -height] })
       .setLngLat(positionAt(option, 0))
       .addTo(map);
@@ -30,7 +37,6 @@ export function addTrucks(map: MapLibreMap, options: RouteOption[]) {
     },
     highlight(selectedId: number | null) {
       for (const { option, element } of trucks) {
-        element.classList.toggle("selected", option.id === selectedId);
         element.classList.toggle(
           "faded",
           selectedId !== null && option.id !== selectedId,
@@ -61,6 +67,10 @@ function positionAt(
   const length = (times[after] ?? start) - start;
   const share = length > 0 ? Math.min(Math.max((seconds - start) / length, 0), 1) : 1;
   return [lonA + (lonB - lonA) * share, latA + (latB - latA) * share];
+}
+
+function middleLatitude({ shape }: RouteOption): number {
+  return shape.reduce((sum, [, lat]) => sum + lat, 0) / shape.length;
 }
 
 function icon(): SVGSVGElement {

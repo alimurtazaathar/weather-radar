@@ -155,11 +155,11 @@ export function fitRoutes(map: MapLibreMap, options: RouteOption[]) {
   const bounds = new LngLatBounds();
   for (const { shape } of options) for (const point of shape) bounds.extend(point);
   if (bounds.isEmpty()) return;
-  // The legend covers the left side, or the top of a phone's narrow map.
+  // The legend covers a large map's left side. Truck markers need room above.
   const narrow = map.getContainer().clientWidth < 600;
   const padding = narrow
     ? { top: 76, right: 24, bottom: 36, left: 24 }
-    : { top: 48, right: 48, bottom: 48, left: 120 };
+    : { top: 76, right: 48, bottom: 48, left: 120 };
   map.fitBounds(bounds, { padding });
 }
 

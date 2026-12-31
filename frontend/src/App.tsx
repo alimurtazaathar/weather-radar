@@ -86,7 +86,13 @@ export function App() {
             )}
           </div>
         </Stack>
-        <Box sx={{ flex: { xs: "0 0 40%", md: 1 }, minWidth: 0 }}>
+        <Box
+          sx={{
+            // The slider and legend need more room on a phone.
+            flex: { xs: trip ? "0 0 58%" : "0 0 40%", md: 1 },
+            minWidth: 0,
+          }}
+        >
           <Suspense fallback={null}>
             <MapView
               plan={trip?.plan ?? null}

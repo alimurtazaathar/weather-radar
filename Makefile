@@ -3,7 +3,7 @@ FRONTEND_PORT ?= 5173
 E2E_PORT ?= 4173
 export BACKEND_PORT E2E_PORT
 
-.PHONY: setup run run-backend run-frontend test test-backend test-browser \
+.PHONY: setup run run-backend run-frontend migrate test test-backend test-browser \
 	lint lint-backend lint-frontend format typecheck typecheck-backend \
 	typecheck-frontend build check
 
@@ -22,6 +22,10 @@ run-backend:
 
 run-frontend:
 	cd frontend && npx vite --port $(FRONTEND_PORT) --strictPort
+
+# Creates or updates the app's tables in the database named in .env.
+migrate:
+	cd backend && .venv/bin/uv run --no-sync --env-file ../.env python manage.py migrate
 
 test:
 	@$(MAKE) -j2 test-backend test-browser

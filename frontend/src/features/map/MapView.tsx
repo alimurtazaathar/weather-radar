@@ -183,9 +183,15 @@ export default function MapView({
       <Box
         component="section"
         aria-label="Map"
-        sx={{ position: "relative", flex: 1, minHeight: 0 }}
+        sx={{
+          position: "relative",
+          flex: 1,
+          minHeight: 0,
+          display: "flex",
+          flexDirection: "column",
+        }}
       >
-        <Box ref={container} sx={{ height: "100%" }} />
+        <Box ref={container} sx={{ flex: 1, minHeight: 0 }} />
         {plan && <RiskLegend layer={layer} ranges={plan.heatmap.legend} />}
         {failed && (
           <Alert
