@@ -26,6 +26,8 @@ type Errors = Record<string, string>;
 export interface PlannedTrip {
   origin: Place;
   destination: Place;
+  /** Whether Rest Stops were asked for. */
+  restStops: boolean;
   plan: TripPlan;
 }
 
@@ -83,7 +85,7 @@ export function TripForm({ onPlan }: Props) {
         checkpoint_interval_miles: interval,
         rest_stops: restStops,
       });
-      onPlan({ origin, destination, plan });
+      onPlan({ origin, destination, restStops, plan });
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       setErrors(byField(error));

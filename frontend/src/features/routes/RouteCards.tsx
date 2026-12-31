@@ -44,8 +44,13 @@ export function RouteCards({
           {trip.origin.name} to {trip.destination.name}
         </Typography>
         <Typography variant="body2" color="textSecondary">
-          Estimates for driving only, without Rest Stops. Choose a route to see its
-          Checkpoints.
+          {trip.restStops
+            ? "Times are estimates that assume a rested solo driver and include Rest Stops. Check your own remaining hours."
+            : "Times are estimates for nonstop driving by rested drivers, without Rest Stops. Check your own remaining hours."}{" "}
+          Not legal advice.
+        </Typography>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 1 }}>
+          Choose a route to see its Checkpoints.
         </Typography>
         {best && recommendation.safe_to_depart && (
           <Typography color="primary" sx={{ mt: 1 }}>
@@ -147,9 +152,10 @@ function RouteCard({
           </Typography>
         )}
         <Typography>
-          {formatDuration(option.driving_seconds)} ·{" "}
+          {formatDuration(option.driving_seconds)} driving ·{" "}
           {formatMiles(option.distance_miles)}
         </Typography>
+        <Typography variant="body2">{restText(option)}</Typography>
         <Typography variant="body2" color="textSecondary">
           Arrives {formatLocalTime(option.arrival, timeZone)}
         </Typography>
@@ -168,6 +174,12 @@ function RouteCard({
       {children}
     </Card>
   );
+}
+
+function restText({ rest_seconds, rest_stops }: RouteOption): string {
+  if (rest_stops.length === 0) return "No Rest Stops";
+  const stops = `${rest_stops.length} Rest Stop${rest_stops.length === 1 ? "" : "s"}`;
+  return `${formatDuration(rest_seconds)} resting · ${stops}`;
 }
 
 function MilesByLevel({ miles }: { miles: RouteOption["risk"]["miles"] }) {

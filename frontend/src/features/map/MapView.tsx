@@ -15,6 +15,7 @@ import { addTrucks } from "../heatmap/trucks";
 import { RiskLegend } from "../risk/RiskLegend";
 import "./map.css";
 import {
+  addRestStopMarkers,
   addRouteLayers,
   addRouteMarkers,
   fitRoutes,
@@ -151,6 +152,18 @@ export default function MapView({
     showRoutes(map, options, selectedId);
     styleRouteMarkers(markers.current, selectedId);
     trucks.current?.highlight(selectedId);
+  }, [map, options, selectedId]);
+
+  // Only the selected route's, so labels of three routes don't cover each other.
+  useEffect(() => {
+    if (!map) return;
+    const added = addRestStopMarkers(
+      map,
+      options.filter(({ id }) => id === selectedId),
+    );
+    return () => {
+      for (const marker of added) marker.remove();
+    };
   }, [map, options, selectedId]);
 
   useEffect(() => {

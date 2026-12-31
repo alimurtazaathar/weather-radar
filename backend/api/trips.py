@@ -12,6 +12,7 @@ from rest_framework import serializers
 from planner.corridor import Heatmap
 from planner.shapes import simplified_shape
 from planner.time_zones import time_zone_at, us_time_zone
+from planner.timeline import RestStop
 from planner.trip import CheckpointResult, PlannedOption, Position, Trip, TripPlan
 from providers.geo import METERS_PER_MILE, Point, distance_m
 from risk import Hazard, RiskLevel, RouteRisk, level_ranges
@@ -118,6 +119,7 @@ def _option(planned: PlannedOption) -> dict[str, Any]:
         "generated": planned.option.generated,
         "distance_miles": _miles(route.distance_m),
         "driving_seconds": round(route.driving_s),
+        "rest_seconds": round(planned.timeline.rest_time.total_seconds()),
         "arrival": _utc(planned.timeline.arrival),
         # [lon, lat], as maps expect.
         "shape": [[round(at.point.lon, 5), round(at.point.lat, 5)] for at in shape],
@@ -127,6 +129,7 @@ def _option(planned: PlannedOption) -> dict[str, Any]:
             for at in shape
         ],
         "risk": _risk(planned.risk),
+        "rest_stops": [_rest_stop(*stop) for stop in planned.rest_stops()],
         "no_travel": [
             {"from": _position(start), "to": _position(end)}
             for start, end in planned.no_travel_stretches()
@@ -195,6 +198,22 @@ def _checkpoint(result: CheckpointResult) -> dict[str, Any]:
         "level": None if assessment.level is None else _level(assessment.level),
         "reason": assessment.reason,
         "gust_warning": assessment.gust_warning,
+    }
+
+
+def _rest_stop(position: Position, stop: RestStop) -> dict[str, Any]:
+    at = _position(position)
+    time_off = stop.rule.time_off
+    return {
+        "mile": at["mile"],
+        "lat": round(position.point.lat, 5),
+        "lon": round(position.point.lon, 5),
+        "start": at["time"],
+        "end": _utc(position.time + time_off),
+        "duration_seconds": round(time_off.total_seconds()),
+        "time_zone": at["time_zone"],
+        "reason": stop.rule.reason,
+        "rule": stop.rule.citation,
     }
 
 

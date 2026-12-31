@@ -7,9 +7,9 @@ import {
   ListItemButton,
   Typography,
 } from "@mui/material";
-import { useEffect, useRef } from "react";
-import type { Checkpoint, RouteOption } from "../../api/trips";
-import { formatAmount, formatLocalTime } from "../../format";
+import { Fragment, useEffect, useRef } from "react";
+import type { Checkpoint, RestStop, RouteOption } from "../../api/trips";
+import { formatAmount, formatDuration, formatLocalTime } from "../../format";
 import { LevelDot } from "../risk/LevelDot";
 import { levelOf } from "../risk/levels";
 
@@ -31,21 +31,50 @@ export function CheckpointList({ option, open, onToggle }: Props) {
   return (
     <List dense disablePadding aria-label={`Checkpoints on Route ${option.id}`}>
       {option.checkpoints.map((checkpoint, index) => (
-        <ListItem
-          key={checkpoint.mile}
-          ref={index === open ? openItem : undefined}
-          disablePadding
-          divider
-          sx={{ display: "block" }}
-        >
-          <CheckpointRow
-            checkpoint={checkpoint}
-            open={index === open}
-            onToggle={() => onToggle(index)}
-          />
-        </ListItem>
+        <Fragment key={checkpoint.mile}>
+          <ListItem
+            ref={index === open ? openItem : undefined}
+            disablePadding
+            divider
+            sx={{ display: "block" }}
+          >
+            <CheckpointRow
+              checkpoint={checkpoint}
+              open={index === open}
+              onToggle={() => onToggle(index)}
+            />
+          </ListItem>
+          {restStopsAfter(option, index).map((stop) => (
+            <RestStopRow key={stop.start} stop={stop} />
+          ))}
+        </Fragment>
       ))}
     </List>
+  );
+}
+
+/** The Rest Stops between this Checkpoint and the next one. */
+function restStopsAfter({ checkpoints, rest_stops }: RouteOption, index: number) {
+  const from = checkpoints[index]?.mile ?? 0;
+  const to = checkpoints[index + 1]?.mile ?? Number.POSITIVE_INFINITY;
+  return rest_stops.filter(({ mile }) => mile >= from && mile < to);
+}
+
+function RestStopRow({ stop }: { stop: RestStop }) {
+  return (
+    <ListItem divider sx={{ display: "block", px: 1.5, bgcolor: "action.hover" }}>
+      <Typography variant="body2">
+        Rest Stop, {formatDuration(stop.duration_seconds)} · Mile{" "}
+        {Math.round(stop.mile)}
+      </Typography>
+      <Typography variant="caption" component="p" color="textSecondary">
+        {formatLocalTime(stop.start, stop.time_zone)} to{" "}
+        {formatLocalTime(stop.end, stop.time_zone)}
+      </Typography>
+      <Typography variant="caption" component="p" color="textSecondary">
+        {stop.reason} ({stop.rule})
+      </Typography>
+    </ListItem>
   );
 }
 

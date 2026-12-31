@@ -35,6 +35,22 @@ export interface RoutePosition {
   time_zone: string;
 }
 
+/** Time off that safety rules require. The truck stands still from start to end. */
+export interface RestStop {
+  mile: number;
+  lat: number;
+  lon: number;
+  /** UTC. */
+  start: string;
+  /** UTC. */
+  end: string;
+  duration_seconds: number;
+  time_zone: string;
+  reason: string;
+  /** The regulation that requires it. */
+  rule: string;
+}
+
 /** Null weather values have no forecast. */
 export interface Checkpoint {
   mile: number;
@@ -64,12 +80,14 @@ export interface RouteOption {
   generated: boolean;
   distance_miles: number;
   driving_seconds: number;
+  rest_seconds: number;
   /** UTC. */
   arrival: string;
   shape: [lon: number, lat: number][];
   /** When the truck is at each point of the shape, in seconds from departure. */
   shape_seconds: number[];
   risk: { miles: Record<RiskLevel | "unknown", number>; average: number };
+  rest_stops: RestStop[];
   no_travel: { from: RoutePosition; to: RoutePosition }[];
   checkpoints: Checkpoint[];
 }
