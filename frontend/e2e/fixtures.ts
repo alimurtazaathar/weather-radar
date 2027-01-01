@@ -1,4 +1,4 @@
-import { test as base, type Page } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
 import houston from "./samples/places-houston.json" with { type: "json" };
 import trip from "./samples/trip-dallas-houston.json" with { type: "json" };
 
@@ -55,6 +55,28 @@ export async function findRoutes(page: Page) {
   await choosePlace(page, "Destination", "houst", "Houston, TX");
   await page.getByLabel("Load (lb)").fill("40,000");
   await page.getByRole("button", { name: "Find routes" }).click();
+}
+
+/** A route's label on the map. */
+export const routeLabel = (page: Page, id: number) =>
+  page
+    .getByRole("region", { name: "Map" })
+    .getByRole("button", { name: new RegExp(`^Route ${id},`) });
+
+/** Buttons have shorter names on a phone. */
+export async function openPanel(
+  page: Page,
+  name: "Why" | "Compare" | "Weather" | "Checkpoints",
+) {
+  await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+}
+
+/** Selects a route in the table of all routes. */
+export async function selectRoute(page: Page, id: number) {
+  const button = page.getByRole("button", { name: `Route ${id}`, exact: true });
+  if (!(await button.isVisible())) await openPanel(page, "Compare");
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
 }
 
 export const timeSlider = (page: Page) =>

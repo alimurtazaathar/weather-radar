@@ -3,27 +3,33 @@ import {
   type LngLatBoundsLike,
   Map as MapLibreMap,
   type Marker,
+  MercatorCoordinate,
   setWorkerUrl,
 } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { useEffect, useRef, useState } from "react";
+import {
+  type Ref,
+  type RefObject,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import type { HeatmapLayer, RouteOption, TripPlan } from "../../api/trips";
-import { PHONE_MAP_HEIGHT } from "../../layout";
 import { addCorridor } from "../heatmap/corridorLayer";
-import { TimeBar } from "../heatmap/TimeBar";
-import { addTrucks } from "../heatmap/trucks";
-import { RiskLegend } from "../risk/RiskLegend";
+import { addTruck } from "../heatmap/truck";
+import { cameraFor, coveredBoxes, freeArea, moveTo } from "./camera";
 import "./map.css";
-import { mapStyleUrl } from "./mapStyle";
+import { inGrey, mapStyleUrl } from "./mapStyle";
+import { addRouteLabels, arrangeRouteLabels, grown } from "./routeLabels";
 import {
   addRestStopMarkers,
   addRouteLayers,
-  addRouteMarkers,
-  fitRoutes,
+  restStopBoxes,
   showCheckpoints,
   showRoutes,
-  styleRouteMarkers,
+  WORLD_PX,
 } from "./routeLayers";
 
 setWorkerUrl(workerUrl);
@@ -38,45 +44,70 @@ const CONTIGUOUS_US: LngLatBoundsLike = [
 const ATTRIBUTION = [
   "© TomTom",
   '<a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>',
+  "Estimates, not legal advice",
 ];
 
 const NO_OPTIONS: RouteOption[] = [];
 
+export interface MapHandle {
+  /** Shows the hour that `hour` holds now. */
+  repaint: () => void;
+}
+
 interface Props {
+  ref: Ref<MapHandle>;
   /** Keep the same plan between renders: a new one moves the map to fit it. */
   plan: TripPlan | null;
   selectedId: number | null;
   onSelect: (id: number) => void;
-  /** An index into the selected route's Checkpoints. */
+  /** Shows the Checkpoints of the selected route, or else of the recommended one. */
+  showCheckpoints: boolean;
+  /** An index into those Checkpoints. */
   openCheckpoint: number | null;
   onOpenCheckpoint: (index: number) => void;
+  layer: HeatmapLayer;
+  /** Hours after departure. */
+  hour: RefObject<number>;
+  /** The open panel, if any. */
+  coveredBy: string | null;
+  /** The form covers the routes, so the map rests and shows no labels. */
+  editing: boolean;
 }
 
 export default function MapView({
+  ref,
   plan,
   selectedId,
   onSelect,
+  showCheckpoints: showDots,
   openCheckpoint,
   onOpenCheckpoint,
+  layer,
+  hour,
+  coveredBy,
+  editing,
 }: Props) {
   const options = plan?.options ?? NO_OPTIONS;
+  const mainId = selectedId ?? plan?.recommendation.option_id ?? null;
+  const main = options.find(({ id }) => id === mainId) ?? null;
+
   const container = useRef<HTMLDivElement>(null);
-  const markers = useRef(new Map<number, Marker>());
-  const latestOnSelect = useRef(onSelect);
-  const latestOnOpenCheckpoint = useRef(onOpenCheckpoint);
+  const latest = useRef({ onSelect, onOpenCheckpoint, layer });
   // Set once the style has loaded, so layers can be added.
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const [failed, setFailed] = useState(false);
-  const [layer, setLayer] = useState<HeatmapLayer>("risk");
-  // Read when the map repaints. Not state, so dragging the slider renders nothing here.
-  const shown = useRef({ layer, hour: 0 });
-  const trucks = useRef<ReturnType<typeof addTrucks> | null>(null);
-  const requestPaint = useRef<(() => void) | null>(null);
+  const [size, setSize] = useState("");
+
+  const labels = useRef(new Map<number, Marker>());
+  const corridor = useRef<ReturnType<typeof addCorridor> | null>(null);
+  const truck = useRef<ReturnType<typeof addTruck> | null>(null);
+  const frame = useRef(0);
+  // What the map last moved to, and whether the driver has moved it since.
+  const shown = useRef({ options, selectedId, moved: false });
 
   useEffect(() => {
-    latestOnSelect.current = onSelect;
-    latestOnOpenCheckpoint.current = onOpenCheckpoint;
-  }, [onSelect, onOpenCheckpoint]);
+    latest.current = { onSelect, onOpenCheckpoint, layer };
+  }, [onSelect, onOpenCheckpoint, layer]);
 
   useEffect(() => {
     if (!container.current) return;
@@ -84,7 +115,6 @@ export default function MapView({
     try {
       created = new MapLibreMap({
         container: container.current,
-        style: STYLE_URL,
         bounds: CONTIGUOUS_US,
         fitBoundsOptions: { padding: 16 },
         attributionControl: { compact: false, customAttribution: ATTRIBUTION },
@@ -98,137 +128,175 @@ export default function MapView({
       // Single missing tiles are harmless; a missing style leaves the map blank.
       if (!created.isStyleLoaded() && !created.getStyle()) setFailed(true);
     });
+    created.on("resize", () => {
+      const { clientWidth, clientHeight } = created.getContainer();
+      setSize(`${clientWidth}x${clientHeight}`);
+    });
+    created.on("movestart", ({ originalEvent }) => {
+      if (originalEvent) shown.current.moved = true;
+    });
     created.once("style.load", () => {
       addRouteLayers(
         created,
-        (id) => latestOnSelect.current(id),
-        (index) => latestOnOpenCheckpoint.current(index),
+        (id) => latest.current.onSelect(id),
+        (index) => latest.current.onOpenCheckpoint(index),
       );
       setMap(created);
     });
+    created.setStyle(STYLE_URL, { transformStyle: (_, next) => inGrey(next) });
     return () => {
       setMap(null);
       created.remove();
     };
   }, []);
 
-  useEffect(() => {
-    if (!map) return;
-    map.resize(); // The slider has just changed its height.
-    const zoom = fitRoutes(map, options);
-    const added = addRouteMarkers(map, options, zoom, (id) =>
-      latestOnSelect.current(id),
-    );
-    markers.current = added;
-    return () => {
-      for (const marker of added.values()) marker.remove();
-    };
-  }, [map, options]);
+  // At most once for each frame, however many times the slider moves.
+  useImperativeHandle(ref, () => ({ repaint: requestPaint }));
+
+  function requestPaint() {
+    frame.current ||= requestAnimationFrame(() => {
+      frame.current = 0;
+      corridor.current?.paint(latest.current.layer, hour.current);
+      truck.current?.move(hour.current);
+    });
+  }
 
   useEffect(() => {
     if (!map || !plan) return;
-    const corridor = addCorridor(map, plan.heatmap);
-    const added = addTrucks(map, plan.options);
-    trucks.current = added;
-    let frame = 0;
-    function paint() {
-      frame = 0;
-      corridor.paint(shown.current.layer, shown.current.hour);
-      added.move(shown.current.hour);
-    }
-    // At most once for each frame, however many times the slider moves.
-    requestPaint.current = () => {
-      frame ||= requestAnimationFrame(paint);
-    };
-    shown.current.hour = 0;
-    paint();
+    const added = addRouteLabels(map, plan, (id) => latest.current.onSelect(id));
+    labels.current = added;
+    const weather = addCorridor(map, plan.heatmap);
+    corridor.current = weather;
     return () => {
-      cancelAnimationFrame(frame);
-      requestPaint.current = null;
-      corridor.remove();
-      added.remove();
+      for (const marker of added.values()) marker.remove();
+      weather.remove();
+      corridor.current = null;
     };
   }, [map, plan]);
 
   useEffect(() => {
-    if (!map) return;
-    showRoutes(map, options, selectedId);
-    styleRouteMarkers(markers.current, selectedId);
-    trucks.current?.highlight(selectedId);
-  }, [map, options, selectedId]);
+    if (map && plan) corridor.current?.paint(layer, hour.current);
+  }, [map, plan, layer, hour]);
 
-  // Only the selected route's, so labels of three routes don't cover each other.
   useEffect(() => {
-    if (!map) return;
-    const added = addRestStopMarkers(
-      map,
-      options.filter(({ id }) => id === selectedId),
-    );
+    if (!map || !main) return;
+    const added = addTruck(map, main, hour.current);
+    truck.current = added;
+    // One route's only, so labels of three routes don't cover each other.
+    const stops = addRestStopMarkers(map, main);
     return () => {
-      for (const marker of added) marker.remove();
+      truck.current = null;
+      added.remove();
+      for (const marker of stops) marker.remove();
     };
-  }, [map, options, selectedId]);
+  }, [map, main, hour]);
 
   useEffect(() => {
     if (!map) return;
-    const selected = options.find(({ id }) => id === selectedId);
-    showCheckpoints(map, selected?.checkpoints ?? [], openCheckpoint);
-  }, [map, options, selectedId, openCheckpoint]);
+    showRoutes(map, options, selectedId, mainId);
+    for (const [id, marker] of labels.current) {
+      marker.getElement().ariaPressed = String(id === selectedId);
+    }
+  }, [map, options, selectedId, mainId]);
 
-  function changeLayer(next: HeatmapLayer) {
-    setLayer(next);
-    shown.current.layer = next;
-    requestPaint.current?.();
-  }
+  useEffect(() => {
+    if (!map) return;
+    showCheckpoints(map, (showDots && main?.checkpoints) || [], openCheckpoint);
+  }, [map, main, showDots, openCheckpoint]);
+
+  // Moves to all routes or the selected one, and finds room for their labels.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the last two change what is covered.
+  useEffect(() => {
+    if (!map || !main || editing) return;
+    const order = [main, ...options.filter((option) => option !== main)];
+
+    function arrange(project: (place: [number, number]) => [number, number]) {
+      if (!map || !main) return;
+      arrangeRouteLabels(order, labels.current, project, {
+        free: grown(freeArea(map), -8),
+        avoid: [
+          ...coveredBoxes(map).map((box) => grown(box, 8)),
+          ...restStopBoxes(main, project),
+        ].map((box) => grown(box, 2)),
+      });
+    }
+    function arrangeNow() {
+      if (!map || map.isMoving()) return;
+      arrange((place) => {
+        const { x, y } = map.project(place);
+        return [x, y];
+      });
+    }
+
+    map.on("moveend", arrangeNow);
+    const isNew =
+      shown.current.options !== options || shown.current.selectedId !== selectedId;
+    const camera =
+      isNew || !shown.current.moved
+        ? cameraFor(map, selectedId === null ? options : [main])
+        : undefined;
+    let release = () => {};
+    if (camera?.center && camera.zoom !== undefined) {
+      shown.current = { options, selectedId, moved: false };
+      // For the view the map is moving to, so labels don't jump when it arrives.
+      const scale = WORLD_PX * 2 ** camera.zoom;
+      const middle = MercatorCoordinate.fromLngLat(camera.center);
+      const { clientWidth, clientHeight } = map.getContainer();
+      arrange((place) => {
+        const { x, y } = MercatorCoordinate.fromLngLat(place);
+        return [
+          (x - middle.x) * scale + clientWidth / 2,
+          (y - middle.y) * scale + clientHeight / 2,
+        ];
+      });
+      release = moveTo(map, camera);
+    } else {
+      arrangeNow();
+    }
+    return () => {
+      map.off("moveend", arrangeNow);
+      release();
+    };
+  }, [map, main, options, selectedId, coveredBy, editing, size]);
 
   return (
     <Box
+      component="section"
+      aria-label="Map"
+      className={[
+        editing && "editing",
+        coveredBy && "panel-open",
+        selectedId !== null && "route-selected",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       sx={{
-        // On a phone its parts join the page, where the map stays at the top.
-        display: { xs: "contents", md: "flex" },
-        flexDirection: "column",
-        position: "relative",
-        flex: 1,
-        minWidth: 0,
+        position: "absolute",
+        inset: 0,
+        isolation: "isolate",
+        // The credits stay above the bar with the slider.
+        "& .maplibregl-ctrl-bottom-right": {
+          bottom: plan && !editing ? { xs: 120, md: 84 } : 0,
+        },
       }}
     >
-      <Box
-        component="section"
-        aria-label="Map"
-        sx={{
-          position: { xs: plan ? "sticky" : "relative", md: "relative" },
-          top: 0,
-          // Above the cards that pass under it on a phone.
-          zIndex: { xs: 2, md: 0 },
-          height: { xs: plan ? PHONE_MAP_HEIGHT : "30svh", md: "auto" },
-          flex: { xs: "none", md: 1 },
-          minHeight: 0,
-          display: "flex",
-          flexDirection: "column",
-        }}
-      >
-        <Box ref={container} sx={{ flex: 1, minHeight: 0 }} />
-        {failed && (
-          <Alert
-            severity="error"
-            sx={{ position: "absolute", top: 16, left: 16, right: 16 }}
-          >
-            The map couldn't load. Refresh the page to try again.
-          </Alert>
-        )}
-      </Box>
-      {plan && (
-        <TimeBar
-          plan={plan}
-          layer={layer}
-          onLayerChange={changeLayer}
-          onHourChange={(hour) => {
-            shown.current.hour = hour;
-            requestPaint.current?.();
+      <Box ref={container} sx={{ height: "100%" }} />
+      {failed && (
+        <Alert
+          severity="error"
+          variant="filled"
+          sx={{
+            position: "absolute",
+            bottom: 120,
+            left: "50%",
+            width: "max-content",
+            maxWidth: "calc(100% - 32px)",
+            translate: "-50% 0",
           }}
-        />
+        >
+          The map couldn't load. Refresh the page to try again.
+        </Alert>
       )}
-      {plan && <RiskLegend layer={layer} ranges={plan.heatmap.legend} />}
     </Box>
   );
 }

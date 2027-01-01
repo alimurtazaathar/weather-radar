@@ -29,7 +29,7 @@ export function StatusLine() {
       {service}
       {database && (
         <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
-          {" · Database "}
+          {", database "}
           {database}
         </Box>
       )}

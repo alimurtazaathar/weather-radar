@@ -2,33 +2,28 @@ import type { FeatureCollection } from "geojson";
 import {
   type ExpressionSpecification,
   type GeoJSONSource,
-  LngLatBounds,
+  type LineLayerSpecification,
   type Map as MapLibreMap,
   Marker,
-  MercatorCoordinate,
 } from "maplibre-gl";
 import type { Checkpoint, RestStop, RouteOption } from "../../api/trips";
 import { formatDuration } from "../../format";
 import { LEVELS, levelOf, UNKNOWN } from "../risk/levels";
-import { isFaded } from "../routes/selection";
+import type { Box } from "./routeLabels";
 
 const SOURCE = "routes";
 const HIT_LAYER = "routes-hit";
 const CHECKPOINTS = "checkpoints";
-const FADED_OPACITY = 0.3;
+const INK = "#17211c";
 const DOT_GAP_PX = 14;
 const EARTH_MILES = 24_901;
 /** The width of the whole world at zoom 0. */
-const WORLD_PX = 512;
+export const WORLD_PX = 512;
 
 // About the size of the longest Rest Stop label.
-const LABEL_WIDTH_PX = 80;
-const LABEL_HEIGHT_PX = 22;
-const LABEL_OFFSET_PX = 8;
-/** From the middle of a route's marker to a label. */
-const MARKER_ROOM_PX = 18;
-
-type Pixel = [x: number, y: number];
+const LABEL_WIDTH_PX = 88;
+const LABEL_HEIGHT_PX = 24;
+const LABEL_OFFSET_PX = 12;
 
 const LEVEL_COLOR = [
   "match",
@@ -43,59 +38,61 @@ export function addRouteLayers(
   onOpenCheckpoint: (index: number) => void,
 ) {
   const beforeId = firstLabelLayer(map);
-  map.addSource(SOURCE, { type: "geojson", data: collection([], null) });
+  map.addSource(SOURCE, { type: "geojson", data: collection([], null, null) });
   map.addSource(CHECKPOINTS, { type: "geojson", data: checkpointDots([], null) });
-  const opacity = ifFaded(FADED_OPACITY, 1);
-  const layout = {
-    "line-cap": "round",
-    "line-join": "round",
-    // The selected route is drawn last, over the others.
-    "line-sort-key": ifFaded(0, 1),
-  } as const;
-  map.addLayer(
-    {
-      id: "routes-outline",
-      type: "line",
-      source: SOURCE,
-      layout,
-      paint: {
-        "line-color": "#04101f",
-        "line-width": 8,
-        "line-opacity": opacity,
+  const addLine = (
+    id: string,
+    paint: LineLayerSpecification["paint"],
+    levels?: string[],
+    cap: "round" | "butt" = "round",
+  ) =>
+    map.addLayer(
+      {
+        id,
+        type: "line",
+        source: SOURCE,
+        ...(levels && { filter: ["in", ["get", "level"], ["literal", levels]] }),
+        layout: {
+          "line-cap": cap,
+          "line-join": "round",
+          // The main route is drawn last, over the others.
+          "line-sort-key": ifMain(1, 0),
+        },
+        paint: { "line-opacity": ifFaded(0.45, 1), ...paint },
       },
+      beforeId,
+    );
+  addLine("routes-edge", {
+    "line-color": INK,
+    "line-width": ifMain(16, 11.5),
+    "line-opacity": ifFaded(0.12, 0.35),
+  });
+  addLine("routes-casing", { "line-color": "#fff", "line-width": ifMain(14, 9.5) });
+  addLine("routes-line", { "line-color": LEVEL_COLOR, "line-width": ifMain(9, 5.5) }, [
+    "low",
+    "moderate",
+    "high",
+    "severe",
+  ]);
+  // Patterns as well as colors, for the two that matter most.
+  addLine(
+    "routes-no-travel",
+    {
+      "line-color": LEVEL_COLOR,
+      "line-width": ifMain(11, 7.5),
+      "line-dasharray": [1, 0.8],
     },
-    beforeId,
+    ["no_travel"],
+    "butt",
   );
-  map.addLayer(
+  addLine(
+    "routes-unknown",
     {
-      id: "routes-line",
-      type: "line",
-      source: SOURCE,
-      filter: ["!=", ["get", "level"], UNKNOWN.id],
-      layout,
-      paint: {
-        "line-color": LEVEL_COLOR,
-        "line-width": 4.5,
-        "line-opacity": opacity,
-      },
+      "line-color": LEVEL_COLOR,
+      "line-width": ifMain(7, 4.5),
+      "line-dasharray": [0.1, 1.7],
     },
-    beforeId,
-  );
-  map.addLayer(
-    {
-      id: "routes-line-unknown",
-      type: "line",
-      source: SOURCE,
-      filter: ["==", ["get", "level"], UNKNOWN.id],
-      layout: { "line-join": "round", "line-sort-key": ifFaded(0, 1) },
-      paint: {
-        "line-color": UNKNOWN.color,
-        "line-width": 4.5,
-        "line-opacity": opacity,
-        "line-dasharray": [1.5, 1],
-      },
-    },
-    beforeId,
+    [UNKNOWN.id],
   );
   // Invisible and wide, so a route is easy to click or tap.
   map.addLayer({
@@ -123,8 +120,8 @@ export function addRouteLayers(
         7,
         ["case", ["get", "open"], 10, 6.5],
       ],
-      "circle-stroke-color": ["case", ["get", "open"], "#ffffff", "#04101f"],
-      "circle-stroke-width": ["case", ["get", "open"], 3, 1.5],
+      "circle-stroke-color": INK,
+      "circle-stroke-width": ["case", ["get", "open"], 4, 1.5],
     },
   });
   map.on("click", ({ point }) => {
@@ -144,20 +141,26 @@ export function addRouteLayers(
     const [route] = map.queryRenderedFeatures(point, { layers: [HIT_LAYER] });
     if (route) onSelect(Number(route.properties.id));
   });
-  map.on("mouseenter", HIT_LAYER, () => {
-    map.getCanvas().style.cursor = "pointer";
-  });
-  map.on("mouseleave", HIT_LAYER, () => {
-    map.getCanvas().style.cursor = "";
-  });
+  for (const layer of [HIT_LAYER, CHECKPOINTS]) {
+    map.on("mouseenter", layer, () => {
+      map.getCanvas().style.cursor = "pointer";
+    });
+    map.on("mouseleave", layer, () => {
+      map.getCanvas().style.cursor = "";
+    });
+  }
 }
 
+/** The main route is the wide one. */
 export function showRoutes(
   map: MapLibreMap,
   options: RouteOption[],
   selectedId: number | null,
+  mainId: number | null,
 ) {
-  map.getSource<GeoJSONSource>(SOURCE)?.setData(collection(options, selectedId));
+  map
+    .getSource<GeoJSONSource>(SOURCE)
+    ?.setData(collection(options, selectedId, mainId));
 }
 
 export function showCheckpoints(
@@ -168,67 +171,42 @@ export function showCheckpoints(
   map.getSource<GeoJSONSource>(CHECKPOINTS)?.setData(checkpointDots(checkpoints, open));
 }
 
-/** Returns the zoom the map moves to. */
-export function fitRoutes(map: MapLibreMap, options: RouteOption[]): number {
-  const bounds = new LngLatBounds();
-  for (const { shape } of options) for (const point of shape) bounds.extend(point);
-  if (bounds.isEmpty()) return map.getZoom();
-  // The legend covers a large map's left side. Truck markers need room above.
-  const narrow = map.getContainer().clientWidth < 600;
-  const padding = narrow
-    ? { top: 92, right: 28, bottom: 36, left: 28 }
-    : { top: 96, right: 48, bottom: 48, left: 120 };
-  map.fitBounds(bounds, { padding });
-  return map.cameraForBounds(bounds, { padding })?.zoom ?? map.getZoom();
-}
-
-/** A numbered button on each route, linking it to its card. */
-export function addRouteMarkers(
-  map: MapLibreMap,
-  options: RouteOption[],
-  zoom: number,
-  onSelect: (id: number) => void,
-): Map<number, Marker> {
-  return new Map(
-    options.map((option) => {
-      const element = document.createElement("button");
-      element.type = "button";
-      element.className = "route-marker";
-      element.textContent = String(option.id);
-      element.ariaLabel = `Route ${option.id}`;
-      element.addEventListener("click", (event) => {
-        event.stopPropagation();
-        onSelect(option.id);
-      });
-      const others = options.filter(({ id }) => id !== option.id);
-      const marker = new Marker({ element })
-        .setLngLat(loneliestPoint(option, others, zoom))
-        .addTo(map);
-      return [option.id, marker];
-    }),
-  );
-}
-
 /** A label with its duration at each Rest Stop. Its details are in the route's list. */
-export function addRestStopMarkers(map: MapLibreMap, options: RouteOption[]): Marker[] {
-  return options.flatMap((option) =>
-    option.rest_stops.map((stop) => {
-      const duration = formatDuration(stop.duration_seconds);
-      const element = document.createElement("div");
-      element.className = "rest-stop-marker";
-      element.role = "img";
-      element.ariaLabel = `Rest Stop on Route ${option.id}, ${duration} at mile ${Math.round(stop.mile)}`;
-      element.textContent = `Rest ${duration}`;
-      const above = labelIsAbove(stop);
-      return new Marker({
-        element,
-        anchor: above ? "bottom" : "top",
-        offset: [0, above ? -LABEL_OFFSET_PX : LABEL_OFFSET_PX],
-      })
-        .setLngLat([stop.lon, stop.lat])
-        .addTo(map);
-    }),
-  );
+export function addRestStopMarkers(map: MapLibreMap, option: RouteOption): Marker[] {
+  return option.rest_stops.map((stop) => {
+    const duration = formatDuration(stop.duration_seconds);
+    const element = document.createElement("div");
+    element.className = "rest-stop-marker";
+    element.role = "img";
+    element.ariaLabel = `Rest Stop on Route ${option.id}, ${duration} at mile ${Math.round(stop.mile)}`;
+    element.textContent = `Rest ${duration}`;
+    const above = labelIsAbove(stop);
+    return new Marker({
+      element,
+      anchor: above ? "bottom" : "top",
+      offset: [0, above ? -LABEL_OFFSET_PX : LABEL_OFFSET_PX],
+    })
+      .setLngLat([stop.lon, stop.lat])
+      .addTo(map);
+  });
+}
+
+/** Where the labels are once the map shows places at these pixels. */
+export function restStopBoxes(
+  { rest_stops }: RouteOption,
+  project: (place: [lon: number, lat: number]) => [x: number, y: number],
+): Box[] {
+  return rest_stops.map((stop) => {
+    const [x, y] = project([stop.lon, stop.lat]);
+    const near = labelIsAbove(stop) ? y - LABEL_OFFSET_PX : y + LABEL_OFFSET_PX;
+    const far = labelIsAbove(stop) ? near - LABEL_HEIGHT_PX : near + LABEL_HEIGHT_PX;
+    return {
+      left: x - LABEL_WIDTH_PX / 2,
+      right: x + LABEL_WIDTH_PX / 2,
+      top: Math.min(near, far),
+      bottom: Math.max(near, far),
+    };
+  });
 }
 
 /** Short and long ones alternate, so using both sides keeps labels apart. */
@@ -236,24 +214,18 @@ function labelIsAbove({ duration_seconds }: RestStop): boolean {
   return duration_seconds >= 3600;
 }
 
-export function styleRouteMarkers(
-  markers: Map<number, Marker>,
-  selectedId: number | null,
-) {
-  for (const [id, marker] of markers) {
-    const element = marker.getElement();
-    element.ariaPressed = String(id === selectedId);
-    element.classList.toggle("faded", isFaded(id, selectedId));
-  }
-}
-
 function ifFaded(faded: number, otherwise: number): ExpressionSpecification {
   return ["case", ["get", "faded"], faded, otherwise];
+}
+
+function ifMain(main: number, otherwise: number): ExpressionSpecification {
+  return ["case", ["get", "main"], main, otherwise];
 }
 
 function collection(
   options: RouteOption[],
   selectedId: number | null,
+  mainId: number | null,
 ): FeatureCollection {
   return {
     type: "FeatureCollection",
@@ -263,7 +235,8 @@ function collection(
         properties: {
           id: option.id,
           level,
-          faded: isFaded(option.id, selectedId),
+          main: option.id === mainId,
+          faded: selectedId !== null && option.id !== selectedId,
         },
         geometry: {
           type: "LineString",
@@ -326,56 +299,4 @@ function firstLabelLayer(map: MapLibreMap): string | undefined {
   const { layers } = map.getStyle();
   const lastShape = layers.findLastIndex(({ type }) => type !== "symbol");
   return layers[lastShape + 1]?.id;
-}
-
-/**
- * The middle of a route on its own. Otherwise a place far from the other routes, clear of
- * this route's Rest Stop labels if possible.
- */
-function loneliestPoint(
-  option: RouteOption,
-  others: RouteOption[],
-  zoom: number,
-): [number, number] {
-  const worldPx = WORLD_PX * 2 ** zoom;
-  function toPixels([lon, lat]: [number, number]): Pixel {
-    const { x, y } = MercatorCoordinate.fromLngLat([lon, lat]);
-    return [x * worldPx, y * worldPx];
-  }
-  const labels = option.rest_stops.map((stop) => {
-    const [x, y] = toPixels([stop.lon, stop.lat]);
-    const toMiddle = LABEL_OFFSET_PX + LABEL_HEIGHT_PX / 2;
-    return [x, labelIsAbove(stop) ? y - toMiddle : y + toMiddle] satisfies Pixel;
-  });
-  const otherPoints = others.flatMap(({ shape }) => thinned(shape).map(toPixels));
-  const places = thinned(option.shape).map((point) => {
-    const [x, y] = toPixels(point);
-    return {
-      point,
-      gap: Math.min(...otherPoints.map(([a, b]) => Math.hypot(x - a, y - b))),
-      // Room beyond what the marker needs doesn't count.
-      room: Math.min(
-        MARKER_ROOM_PX,
-        ...labels.map(([labelX, labelY]) =>
-          Math.max(
-            Math.abs(x - labelX) - LABEL_WIDTH_PX / 2,
-            Math.abs(y - labelY) - LABEL_HEIGHT_PX / 2,
-          ),
-        ),
-      ),
-    };
-  });
-  const widest = Math.max(...places.map(({ gap }) => gap));
-  if (widest === 0 || widest === Number.POSITIVE_INFINITY) {
-    return option.shape[Math.floor(option.shape.length / 2)] ?? [0, 0];
-  }
-  const [best] = places
-    .filter(({ gap }) => gap >= widest / 2)
-    .sort((a, b) => b.room - a.room || b.gap - a.gap);
-  return best?.point ?? [0, 0];
-}
-
-function thinned(shape: RouteOption["shape"]): RouteOption["shape"] {
-  const step = Math.ceil(shape.length / 100);
-  return shape.filter((_, index) => index % step === 0);
 }

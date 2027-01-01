@@ -1,5 +1,15 @@
 import type { Page } from "@playwright/test";
-import { answerTrips, choosePlace, expect, FAR_AWAY, openPage, test } from "./fixtures";
+import {
+  answerTrips,
+  choosePlace,
+  expect,
+  FAR_AWAY,
+  openPage,
+  openPanel,
+  routeLabel,
+  selectRoute,
+  test,
+} from "./fixtures";
 import houston from "./samples/places-houston.json" with { type: "json" };
 import trip from "./samples/trip-dallas-houston.json" with { type: "json" };
 
@@ -32,7 +42,11 @@ async function fillTrip(page: Page) {
   await page.getByLabel("Load (lb)").fill("40,000");
 }
 
-test("plans a trip and highlights a route from its card or the map", async ({
+const headline = (page: Page) => page.getByRole("heading", { level: 1 });
+const recommendation = (page: Page) =>
+  page.getByRole("region", { name: "Recommendation" });
+
+test("plans a trip and highlights a route from the table or the map", async ({
   page,
 }) => {
   let sent: unknown;
@@ -48,16 +62,12 @@ test("plans a trip and highlights a route from its card or the map", async ({
   await page.getByRole("button", { name: "Find routes" }).click();
 
   await expect(page.getByText("Finding truck routes")).toBeVisible();
-  const cards = page
-    .getByRole("region", { name: "Route Options" })
-    .getByRole("button", { name: "Route" });
-  await expect(cards).toHaveCount(3);
-  await expect(page.getByText("Finding truck routes")).toHaveCount(0);
-  await expect(cards.nth(0)).toContainText("3 h 27 min driving · 238 mi");
-  await expect(cards.nth(0)).toContainText("No Rest Stops");
-  await expect(cards.nth(0)).toContainText("Arrives Fri, Jan 1, 12:26 PM CST");
-  await expect(cards.nth(1)).not.toContainText("Long Detour");
-  await expect(cards.nth(2)).toContainText("Long Detour");
+  await expect(headline(page)).toHaveText("Take Route 3");
+  await expect(page.getByText("Finding truck routes")).toBeHidden();
+  await expect(recommendation(page)).toContainText("Dallas, TX to Houston, TX");
+  await expect(recommendation(page)).toContainText("Friday 9:00 AM, 40,000 lb");
+  await expect(recommendation(page)).toContainText("5 h 15 min, 303 mi");
+  await expect(recommendation(page)).toContainText("No Rest Stops needed.");
   expect(sent).toEqual({
     origin: { lat: 32.7763, lon: -96.7969 },
     destination: { lat: 29.760803, lon: -95.369506 },
@@ -68,15 +78,25 @@ test("plans a trip and highlights a route from its card or the map", async ({
     rest_stops: true,
   });
 
-  const markers = page.getByRole("region", { name: "Map" }).getByRole("button", {
-    name: /^Route \d$/,
-  });
-  await expect(markers).toHaveCount(3);
-  await cards.nth(1).click();
-  await expect(markers.nth(1)).toHaveAttribute("aria-pressed", "true");
-  await markers.nth(2).click();
-  await expect(cards.nth(2)).toHaveAttribute("aria-pressed", "true");
-  await expect(cards.nth(1)).toHaveAttribute("aria-pressed", "false");
+  await expect(routeLabel(page, 1)).toHaveAccessibleName("Route 1, 3 h 27 min, Danger");
+  await expect(routeLabel(page, 2)).toHaveAccessibleName("Route 2, 4 h 28 min");
+  await expect(routeLabel(page, 3)).toHaveAccessibleName("Route 3, 5 h 15 min, Safest");
+  await selectRoute(page, 2);
+  await expect(routeLabel(page, 2)).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await routeLabel(page, 1).click();
+  await expect(routeLabel(page, 1)).toHaveAttribute("aria-pressed", "true");
+  await expect(routeLabel(page, 2)).toHaveAttribute("aria-pressed", "false");
+  await expect(headline(page)).toHaveText("Route 1");
+  await expect(recommendation(page)).toContainText(
+    "We recommend Route 3, not this one.",
+  );
+  await expect(recommendation(page)).toContainText(
+    "From mile 113 to mile 163, the wind is too strong for your load. You'd be there Friday from about 10:33 to 11:13 AM.",
+  );
+
+  await routeLabel(page, 1).click();
+  await expect(headline(page)).toHaveText("Take Route 3");
 });
 
 test("recommends a route and shows miles at each Risk Level", async ({ page }) => {
@@ -84,33 +104,66 @@ test("recommends a route and shows miles at each Risk Level", async ({ page }) =
   await fillTrip(page);
   await page.getByRole("button", { name: "Find routes" }).click();
 
-  const cards = page
-    .getByRole("region", { name: "Route Options" })
-    .getByRole("button", { name: "Route" });
-  await expect(cards.nth(2)).toContainText("Recommended");
-  await expect(cards.nth(2)).toContainText(
-    "25.0 fewer Severe or Unknown miles than the next-best route; 1 h 48 min longer than the fastest",
+  await expect(headline(page)).toHaveText("Take Route 3");
+  await expect(recommendation(page)).toContainText(
+    "Avoids 50 miles of dangerous wind on Route 1. 1 h 48 min longer than the fastest, and 25 miles have no forecast.",
   );
-  await expect(page.getByText("Recommended")).toHaveCount(1);
-  await expect(page.getByText("Safest choice: Route 3")).toBeVisible();
-  await expect(cards.nth(0)).toContainText(
-    /Low\s*113 mi\s*Moderate\s*26 mi\s*High\s*50 mi\s*Severe\s*0 mi\s*No Travel\s*50 mi/,
-  );
-  await expect(cards.nth(0)).toContainText(
-    "No Travel: miles 113 to 163, Fri, Jan 1, 10:33 AM CST to Fri, Jan 1, 11:13 AM CST",
-  );
-  await expect(cards.nth(1)).toContainText(/Unknown\s*50 mi/);
 
-  const legend = page.getByRole("list", { name: "Overall risk levels" });
+  await openPanel(page, "Why");
+  const why = page.getByRole("region", { name: "Why Route 3" });
+  await expect(why.getByRole("list").getByRole("listitem")).toHaveText([
+    "No Travel0 mi",
+    "Severe0 mi",
+    "High0 mi",
+    "Moderate116 mi",
+    "Low163 mi",
+    "Unknown25 mi",
+  ]);
+  await expect(why).toContainText("Arrives Fri, Jan 1, 2:14 PM CST");
+  await expect(why).toContainText(
+    "25.0 fewer Severe or Unknown miles than the next-best route",
+  );
+  await expect(why).toContainText("Don't drive this stretch. From mile 113");
+
+  // Only one is open at a time.
+  await openPanel(page, "Compare");
+  await expect(why).toBeHidden();
+  const all = page.getByRole("region", { name: "All 3 routes" });
+  const row = (name: string) => all.getByRole("row", { name });
+  await expect(all.getByRole("columnheader")).toHaveText([
+    "1Danger",
+    "2",
+    "3SafestLong Detour",
+  ]);
+  await expect(row("Total time").getByRole("cell")).toHaveText([
+    "3 h 27 min",
+    "4 h 28 min",
+    "5 h 15 min",
+  ]);
+  await expect(row("Arrives").getByRole("cell").first()).toHaveText("Fri 12:26 PM");
+  for (const [level, miles] of [
+    ["No Travel", "50 mi"],
+    ["Severe", "0 mi"],
+    ["High", "50 mi"],
+    ["Moderate", "26 mi"],
+    ["Low", "113 mi"],
+  ] as const) {
+    await expect(row(level).getByRole("cell").first()).toHaveText(miles);
+  }
+  await expect(row("Unknown").getByRole("cell").nth(1)).toHaveText("50 mi");
+
+  await openPanel(page, "Weather");
+  const legend = page.getByRole("list", { name: "Overall levels" });
   await expect(legend.getByRole("listitem")).toHaveText([
-    "Low",
-    "Moderate",
-    "High",
-    "Severe",
     "No Travel",
-    "Unknown",
+    "Severe",
+    "High",
+    "Moderate",
+    "Low",
+    "Unknownno forecast",
   ]);
   await expect(page.getByText("Weather data by Open-Meteo.com")).toBeVisible();
+  await expect(page.getByText("Estimates, not legal advice")).toBeVisible();
 });
 
 test("opens a Checkpoint with its forecast and the reason for its level", async ({
@@ -119,7 +172,8 @@ test("opens a Checkpoint with its forecast and the reason for its level", async 
   await answerTrips(page);
   await fillTrip(page);
   await page.getByRole("button", { name: "Find routes" }).click();
-  await page.getByRole("heading", { name: "Route 1" }).click();
+  await selectRoute(page, 1);
+  await openPanel(page, "Checkpoints");
 
   const checkpoints = page.getByRole("list", { name: "Checkpoints on Route 1" });
   await expect(checkpoints.getByRole("listitem")).toHaveCount(11);
@@ -142,7 +196,8 @@ test("opens a Checkpoint with its forecast and the reason for its level", async 
   await checkpoints.getByRole("button", { name: "Mile 100" }).click();
   await expect(stormy.getByRole("button")).toHaveAttribute("aria-expanded", "false");
 
-  await page.getByRole("heading", { name: "Route 2" }).click();
+  await selectRoute(page, 2);
+  await openPanel(page, "Checkpoints");
   const missing = page
     .getByRole("list", { name: "Checkpoints on Route 2" })
     .getByRole("listitem")
@@ -152,7 +207,7 @@ test("opens a Checkpoint with its forecast and the reason for its level", async 
   await expect(missing).toContainText(/Wind\s*Unknown/);
 });
 
-test("shows Rest Stops on the card, in the route's list and on the map", async ({
+test("shows Rest Stops on the sign, in the route's list and on the map", async ({
   page,
 }) => {
   const [first, ...others] = trip.options;
@@ -185,37 +240,40 @@ test("shows Rest Stops on the card, in the route's list and on the map", async (
   await fillTrip(page);
   await page.getByRole("button", { name: "Find routes" }).click();
 
-  await expect(page.getByText("assume a rested solo driver")).toContainText(
-    "Not legal advice",
-  );
-  const card = page.getByRole("button", { name: /^Route 1.*12 h driving/ });
-  await expect(card).toContainText("10 h 30 min resting · 2 Rest Stops");
-  await card.click();
+  await selectRoute(page, 1);
+  await openPanel(page, "Why");
+  const why = page.getByRole("region", { name: "Why not Route 1" });
+  await expect(why).toContainText("assume a rested solo driver");
+  await expect(why).toContainText("Not legal advice");
+  await expect(why).toContainText("12 h driving");
+  await expect(why).toContainText("Includes 2 Rest Stops, 10 h 30 min in all.");
+  await expect(routeLabel(page, 1)).toHaveAccessibleName(/22 h 30 min/);
+  await openPanel(page, "Checkpoints");
 
   const rows = page
     .getByRole("list", { name: "Checkpoints on Route 1" })
     .getByRole("listitem");
   await expect(rows).toHaveCount(13);
   await expect(rows.nth(4)).toContainText("Mile 100");
-  await expect(rows.nth(5)).toContainText("Rest Stop, 30 min · Mile 110");
+  await expect(rows.nth(5)).toContainText("Rest Stop, 30 min, Mile 110");
   await expect(rows.nth(5)).toContainText(
     "Fri, Jan 1, 5:00 PM CST to Fri, Jan 1, 5:30 PM CST",
   );
   await expect(rows.nth(5)).toContainText(
     "30 minutes off after 8 hours of driving (49 CFR 395.3(a)(3)(ii))",
   );
-  await expect(rows.nth(8)).toContainText("Rest Stop, 10 h · Mile 150");
+  await expect(rows.nth(8)).toContainText("Rest Stop, 10 h, Mile 150");
+  await page.keyboard.press("Escape");
   await expect(
     page.getByRole("img", { name: "Rest Stop on Route 1, 10 h at mile 150" }),
   ).toBeVisible();
 
-  await page.getByRole("heading", { name: "Route 2" }).click();
+  await selectRoute(page, 2);
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("img", { name: /^Rest Stop/ })).toHaveCount(0);
 });
 
-test("warns against departing when every route has No Travel miles", async ({
-  page,
-}) => {
+test("warns against driving when every route has No Travel miles", async ({ page }) => {
   const [first] = trip.options;
   await answerTrips(page, {
     ...trip,
@@ -229,19 +287,28 @@ test("warns against departing when every route has No Travel miles", async ({
   await fillTrip(page);
   await page.getByRole("button", { name: "Find routes" }).click();
 
-  const warning = page.getByRole("alert").filter({ hasText: "Don't depart" });
-  await expect(warning).toContainText("Route 2 is the least dangerous");
-  await expect(warning).toContainText("Miles 113 to 163");
-  await expect(warning).toContainText("10:33 AM CST");
-  await expect(warning).toContainText("49 CFR 392.14");
-  await expect(page.getByText("Recommended")).toHaveCount(0);
-  await expect(page.getByText("Least dangerous", { exact: true })).toHaveCount(1);
+  await expect(headline(page)).toHaveText("Don't drive now");
+  await expect(recommendation(page)).toContainText("Route 2 is the least dangerous");
+  await expect(routeLabel(page, 1)).toHaveAccessibleName(/Danger$/);
+  await expect(routeLabel(page, 2)).toHaveAccessibleName(/Least dangerous$/);
+  await openPanel(page, "Why");
+  const why = page.getByRole("region", { name: "Why Route 2" });
+  await expect(why).toContainText("From mile 113 to mile 163");
+  await expect(why).toContainText("10:33 to 11:13 AM");
+  await expect(why).toContainText("49 CFR 392.14");
+
+  await page.keyboard.press("Escape");
+  await selectRoute(page, 1);
+  await page.keyboard.press("Escape");
+  await expect(headline(page)).toHaveText("Don't drive now");
+  await expect(page.getByText(/^(Safest|Take Route)/)).toHaveCount(0);
 });
 
 test("sends edited trip details", async ({ page }) => {
   await answerTrips(page);
   await fillTrip(page);
   await page.getByLabel("Departure").fill("2027-01-03T06:30");
+  await page.getByRole("button", { name: "More options" }).click();
   await page.getByLabel("Empty truck (lb)").fill("33000");
   await page.getByRole("button", { name: "50 mi" }).click();
   await page.getByRole("switch", { name: "Rest Stops" }).click();
@@ -255,6 +322,8 @@ test("sends edited trip details", async ({ page }) => {
     checkpoint_interval_miles: 50,
     rest_stops: false,
   });
+  await expect(recommendation(page)).toContainText("Rest Stops aren't included.");
+  await openPanel(page, "Why");
   await expect(page.getByText("nonstop driving")).toContainText("Not legal advice");
 });
 
@@ -300,7 +369,7 @@ test("offers a retry when routing fails", async ({ page }) => {
   failing = false;
   await page.getByRole("button", { name: "Retry" }).click();
 
-  await expect(page.getByRole("heading", { name: "Route 3" })).toBeVisible();
+  await expect(headline(page)).toHaveText("Take Route 3");
   await expect(page.getByText("Truck routing is down.")).toHaveCount(0);
 });
 
@@ -339,7 +408,7 @@ test("a failed search leaves the rest of the form usable", async ({ page }) => {
   await page.getByRole("option", { name: "Dallas, TX" }).click();
   await page.getByRole("button", { name: "Find routes" }).click();
 
-  await expect(page.getByRole("heading", { name: "Route 1" })).toBeVisible();
+  await expect(headline(page)).toHaveText("Take Route 3");
 });
 
 test("changing a chosen place's text drops the choice", async ({ page }) => {
@@ -356,11 +425,52 @@ test("changing a chosen place's text drops the choice", async ({ page }) => {
 test("says how many routes were found when fewer than three exist", async ({
   page,
 }) => {
-  await answerTrips(page, { ...trip, options: trip.options.slice(0, 2) });
+  await answerTrips(page, { ...trip, options: trip.options.slice(1) });
   await fillTrip(page);
   await page.getByRole("button", { name: "Find routes" }).click();
 
+  await openPanel(page, "Compare");
   await expect(page.getByText("Only 2 distinct routes found")).toBeVisible();
+});
+
+test("shows a trip with one route", async ({ page }) => {
+  await answerTrips(page, { ...trip, options: trip.options.slice(2) });
+  await fillTrip(page);
+  await page.getByRole("button", { name: "Find routes" }).click();
+
+  await expect(headline(page)).toHaveText("Take Route 3");
+  await expect(recommendation(page)).toContainText("It's the only route found.");
+  await expect(page.getByRole("button", { name: /^Compare/ })).toHaveCount(0);
+  await openPanel(page, "Why");
+  await expect(page.getByText("The other route")).toHaveCount(0);
+});
+
+test("editing keeps the trip's values, and Escape goes back to the results", async ({
+  page,
+}) => {
+  await answerTrips(page);
+  await fillTrip(page);
+  await page.getByRole("button", { name: "Find routes" }).click();
+  await page.getByRole("button", { name: "Edit" }).click();
+
+  await expect(page.getByLabel("Origin")).toHaveValue("Dallas, TX");
+  await expect(page.getByLabel("Load (lb)")).toHaveValue("40,000");
+  await expect(routeLabel(page, 3)).toBeHidden();
+  await page.keyboard.press("Escape");
+
+  await expect(headline(page)).toHaveText("Take Route 3");
+  await expect(page.getByLabel("Origin")).toBeHidden();
+  await expect(routeLabel(page, 3)).toBeVisible();
+});
+
+test("opens the other options when one of them needs correcting", async ({ page }) => {
+  await fillTrip(page);
+  await page.getByRole("button", { name: "More options" }).click();
+  await page.getByLabel("Empty truck (lb)").fill("");
+  await page.getByRole("button", { name: "Fewer options" }).click();
+  await page.getByRole("button", { name: "Find routes" }).click();
+
+  await expect(page.getByLabel("Empty truck (lb)")).toBeFocused();
 });
 
 test("labels generated routes", async ({ page }) => {
@@ -372,7 +482,8 @@ test("labels generated routes", async ({ page }) => {
   await fillTrip(page);
   await page.getByRole("button", { name: "Find routes" }).click();
 
-  await expect(page.getByRole("button", { name: /^Route 3.*Generated/ })).toBeVisible();
+  await openPanel(page, "Compare");
+  await expect(page.getByRole("columnheader").nth(2)).toContainText("Generated");
   await expect(page.getByText("Generated")).toHaveCount(1);
 });
 

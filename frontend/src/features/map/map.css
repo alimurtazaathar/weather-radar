@@ -1,68 +1,170 @@
-.route-marker {
-  width: 28px;
-  height: 28px;
-  border: 2px solid #04101f;
-  border-radius: 50%;
-  background: #e2e8f0;
-  color: #04101f;
+/* Markers and the map's own parts, which React doesn't draw. */
+.route-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 4px 13px 4px 6px;
+  border: 2px solid #17211c;
+  border-radius: 10px;
+  background: #fff;
+  color: #17211c;
+  box-shadow: 0 4px 12px rgb(23 33 28 / 22%);
   font:
-    700 14px / 1 system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
+    600 18px / 1.1 Overpass,
+    system-ui,
     sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-/* A larger target for fingers. */
-@media (pointer: coarse) {
-  .route-marker::before {
-    content: "";
-    position: absolute;
-    inset: -10px;
-    border-radius: 50%;
-  }
+.route-label[hidden],
+.editing .route-label {
+  display: none;
 }
 
-.route-marker.faded {
-  background: #8796ad;
+.route-label .number {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding-top: 2px;
+  border-radius: 6px 6px 13px 13px;
+  background: #17211c;
+  color: #fff;
+  font-weight: 800;
 }
 
-.route-marker[aria-pressed="true"] {
+.route-label .words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-top: 3px;
+}
+
+.route-label strong {
+  font-weight: 800;
+}
+
+.route-label.best,
+.route-label.danger {
+  border-color: #fff;
+  background: var(--label);
+  color: #fff;
+  box-shadow:
+    0 0 0 3px var(--label),
+    0 6px 14px rgb(23 33 28 / 30%);
+}
+
+.route-label.best {
+  --label: #00663f;
+}
+
+.route-label.danger {
+  --label: #b3121f;
+}
+
+.route-label:is(.best, .danger) .number {
+  background: #fff;
+  color: var(--label);
+}
+
+/* Points at its own route. */
+.route-label::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 11px;
+  height: 11px;
+  background: var(--label, #17211c);
+  rotate: 45deg;
+}
+
+.route-label[data-side="left"]::after {
+  right: -8px;
+}
+
+.route-label[data-side="right"]::after {
+  left: -8px;
+}
+
+.route-label[data-side="top"]::after {
+  bottom: -8px;
+  left: calc(50% - 5px);
+}
+
+.route-label[data-side="bottom"]::after {
+  top: -8px;
+  left: calc(50% - 5px);
+}
+
+.route-label:hover {
+  z-index: 2;
+}
+
+.route-label[aria-pressed="true"] {
   z-index: 1;
-  border-color: #2dd4bf;
+  outline: 4px solid #17211c;
+  outline-offset: 4px;
 }
 
-.route-marker:focus-visible {
-  outline: 3px solid #fff;
-  outline-offset: 2px;
+.route-label:focus-visible {
+  outline: 4px solid #ffc62e;
+  outline-offset: 4px;
 }
 
 .rest-stop-marker {
-  padding: 3px 6px;
-  border: 1px solid #2dd4bf;
-  border-radius: 4px;
-  background: #04101f;
-  color: #e2e8f0;
+  padding: 5px 8px 3px;
+  border-radius: 6px;
+  background: #17211c;
+  color: #fff;
   font:
-    500 12px / 1 system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
+    600 14px / 1.1 Overpass,
+    system-ui,
     sans-serif;
   white-space: nowrap;
-  /* Lets clicks reach the Checkpoints and routes below. */
   pointer-events: none;
 }
 
-/* Dark like the map, and readable. */
-.maplibregl-ctrl.maplibregl-ctrl-attrib {
-  background: rgb(10 22 40 / 85%);
-  color: #cbd5e1;
-  font-family: inherit;
+.truck-marker {
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #ffc62e;
+  box-shadow:
+    0 0 0 2px #17211c,
+    0 4px 10px rgb(23 33 28 / 35%);
+  pointer-events: none;
 }
 
-.maplibregl-ctrl.maplibregl-ctrl-attrib a {
-  color: inherit;
-  text-decoration: underline;
+.truck-marker svg {
+  width: 20px;
+  fill: #17211c;
+}
+
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  padding: 3px 8px 1px;
+  background: rgb(238 238 238 / 88%);
+  color: #17211c;
+  font:
+    500 12px / 1.4 Overpass,
+    system-ui,
+    sans-serif;
+}
+
+/* A phone has little room beside a panel or a selected route. */
+@media (max-width: 899.98px) {
+  :is(.panel-open, .route-selected) .route-label[aria-pressed="false"] {
+    padding-right: 6px;
+  }
+
+  :is(.panel-open, .route-selected) .route-label[aria-pressed="false"] .words,
+  .panel-open .rest-stop-marker {
+    display: none;
+  }
 }

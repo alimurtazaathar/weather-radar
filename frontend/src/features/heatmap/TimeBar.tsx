@@ -1,122 +1,75 @@
-import {
-  Box,
-  Paper,
-  Slider,
-  ToggleButton,
-  ToggleButtonGroup,
-  Typography,
-} from "@mui/material";
+import { Box, Slider } from "@mui/material";
 import { useState } from "react";
-import type { HeatmapLayer, TripPlan } from "../../api/trips";
-import { formatLocalTime } from "../../format";
+import type { TripPlan } from "../../api/trips";
+import { formatDayTime, formatLocalTime } from "../../format";
+import { COLORS } from "../../theme";
 import { HOURS } from "./heatField";
-import { LAYERS } from "./layers";
 
-const MILES_PER_DEGREE = 69.1;
-const MARKS = [0, 12, 24, 36, 48].map((hour) => ({
-  value: hour * 60,
-  label: hour === 0 ? "Departure" : `+${hour} h`,
-}));
+const MARKS = [12, 24, 36].map((hour) => ({ value: hour * 60 }));
+const GREY = "#8d9490";
 
 interface Props {
   plan: TripPlan;
-  layer: HeatmapLayer;
-  onLayerChange: (layer: HeatmapLayer) => void;
   /** Hours from departure, called many times a second while dragging. */
   onHourChange: (hour: number) => void;
 }
 
 /** Keeps the time to itself, so dragging redraws nothing else on the page. */
-export function TimeBar({ plan, layer, onLayerChange, onHourChange }: Props) {
+export function TimeBar({ plan, onHourChange }: Props) {
   const [minutes, setMinutes] = useState(0);
-  const cellMiles = Math.round(plan.heatmap.cell_degrees * MILES_PER_DEGREE);
-
-  function timeAfter(passed: number): string {
-    const moment = new Date(Date.parse(plan.departure) + passed * 60_000);
-    return formatLocalTime(moment.toISOString(), plan.origin.time_zone);
-  }
+  const { time_zone } = plan.origin;
+  const after = (passed: number) =>
+    new Date(Date.parse(plan.departure) + passed * 60_000).toISOString();
 
   return (
-    <Paper
+    <Box
       component="section"
       aria-label="Weather over time"
-      square
-      sx={{ px: 2, pt: 1, borderTop: 1, borderColor: "divider" }}
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        gap: { xs: 2.5, md: 4 },
+        height: { xs: 60, md: 72 },
+        px: { xs: 2, md: 4 },
+        fontSize: { xs: "0.9375rem", md: "1.25rem" },
+        fontWeight: 700,
+        whiteSpace: "nowrap",
+      }}
     >
-      <Box
-        sx={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "space-between",
-          columnGap: 2,
-          rowGap: 0.75,
+      {/* As wide as the longest time, so the slider stays still. */}
+      <Box sx={{ minWidth: "8.4em" }}>{formatDayTime(after(minutes), time_zone)}</Box>
+      <Slider
+        aria-label="Time after departure"
+        value={minutes}
+        max={HOURS * 60}
+        step={10}
+        // Page Up, Page Down and Shift with an arrow move by three hours.
+        shiftStep={180}
+        track={false}
+        marks={MARKS}
+        getAriaValueText={(passed) => formatLocalTime(after(passed), time_zone)}
+        onChange={(_, next) => {
+          setMinutes(next);
+          onHourChange(next / 60);
         }}
-      >
-        <ToggleButtonGroup
-          exclusive
-          size="small"
-          color="primary"
-          aria-label="Weather shown"
-          value={layer}
-          sx={{ width: { xs: "100%", md: "auto" } }}
-          onChange={(_, next: HeatmapLayer | null) => next && onLayerChange(next)}
-        >
-          {LAYERS.map(({ id, name }) => (
-            <ToggleButton
-              key={id}
-              value={id}
-              sx={{ px: 1.25, py: 0.25, flexGrow: 1, whiteSpace: "nowrap" }}
-            >
-              {name}
-            </ToggleButton>
-          ))}
-        </ToggleButtonGroup>
-        <Typography
-          variant="body2"
-          sx={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}
-        >
-          {timeAfter(minutes)}
-        </Typography>
-        <Typography
-          variant="caption"
-          color="textSecondary"
-          sx={{ ml: "auto", "&::first-letter": { textTransform: "uppercase" } }}
-        >
-          <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
-            Forecast{" "}
-          </Box>
-          cells up to {cellMiles} mi wide
-        </Typography>
-      </Box>
-      <Box sx={{ px: 1 }}>
-        <Slider
-          aria-label="Time after departure"
-          value={minutes}
-          max={HOURS * 60}
-          step={10}
-          // Page Up, Page Down and Shift with an arrow move by three hours.
-          shiftStep={180}
-          marks={MARKS}
-          getAriaValueText={timeAfter}
-          onChange={(_, next) => {
-            setMinutes(next);
-            onHourChange(next / 60);
-          }}
-          sx={{
-            display: "block",
-            mb: 3,
-            "& .MuiSlider-thumb, & .MuiSlider-track": { transition: "none" },
-            "& .MuiSlider-markLabel": { fontSize: { xs: "0.75rem", md: "0.875rem" } },
-            // The outer labels line up with the ends of the slider.
-            '& .MuiSlider-markLabel[data-index="0"]': { transform: "none", ml: -1 },
-            '& .MuiSlider-markLabel[data-index="4"]': {
-              transform: "translateX(-100%)",
-              ml: 1,
-            },
-          }}
-        />
-      </Box>
-    </Paper>
+        sx={{
+          flex: 1,
+          height: 6,
+          // Tall enough for a finger.
+          py: "20px !important",
+          "& .MuiSlider-rail": { bgcolor: GREY, opacity: 1 },
+          "& .MuiSlider-mark": { width: 3, height: 14, bgcolor: GREY, opacity: 1 },
+          "& .MuiSlider-thumb": {
+            width: 30,
+            height: 30,
+            border: "3px solid #fff",
+            bgcolor: COLORS.yellow,
+            transition: "none",
+            "&:hover": { boxShadow: "0 0 0 6px rgb(255 255 255 / 22%)" },
+          },
+        }}
+      />
+      <span>+{HOURS} h</span>
+    </Box>
   );
 }

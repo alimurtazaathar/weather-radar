@@ -1,39 +1,40 @@
-import { Box, Stack, type Theme, Typography, useMediaQuery } from "@mui/material";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { RouteCards } from "./features/routes/RouteCards";
-import { StatusLine } from "./features/status/StatusLine";
+import { Box } from "@mui/material";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import type { HeatmapLayer } from "./api/trips";
+import type { MapHandle } from "./features/map/MapView";
+import { type PanelName, Results } from "./features/results/Results";
 import { type PlannedTrip, TripForm } from "./features/trip/TripForm";
-import { CLEAR_OF_MAP } from "./layout";
 
 // The map library is large, so the rest of the page doesn't wait for it.
 const MapView = lazy(() => import("./features/map/MapView"));
 
 export function App() {
   const [trip, setTrip] = useState<PlannedTrip | null>(null);
+  const [editing, setEditing] = useState(true);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  // An index into the selected route's Checkpoints.
+  const [panel, setPanel] = useState<PanelName | null>(null);
+  // An index into the Checkpoints of the selected route, or else the recommended one.
   const [openCheckpoint, setOpenCheckpoint] = useState<number | null>(null);
-  const main = useRef<HTMLElement>(null);
+  const [layer, setLayer] = useState<HeatmapLayer>("risk");
+  // Hours after departure. Not state, so dragging the slider renders nothing here.
+  const hour = useRef(0);
+  const map = useRef<MapHandle>(null);
   const form = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const wide = useMediaQuery<Theme>((theme) => theme.breakpoints.up("md"));
-  const latestWide = useRef(wide);
 
-  useEffect(() => {
-    latestWide.current = wide;
-  }, [wide]);
-
-  // Results take the focus, so they are announced and come next for the keyboard.
+  // What appears takes the focus, so it is announced and comes next for the keyboard.
   useEffect(() => {
     if (!trip) return;
-    const start = latestWide.current ? heading.current : main.current;
-    start?.scrollIntoView({ block: "start" });
-    heading.current?.focus({ preventScroll: true });
-  }, [trip]);
+    const next = editing ? form.current : heading.current;
+    next?.focus({ preventScroll: true });
+  }, [trip, editing]);
 
   function showTrip(next: PlannedTrip | null) {
+    hour.current = 0;
     setTrip(next);
+    setEditing(next === null);
     setSelectedId(null);
+    setPanel(null);
     setOpenCheckpoint(null);
   }
 
@@ -43,99 +44,81 @@ export function App() {
     setOpenCheckpoint(null);
   }
 
-  function toggleCheckpoint(index: number) {
-    setOpenCheckpoint((current) => (current === index ? null : index));
-  }
+  const showPanel = useCallback((next: PanelName | null) => {
+    setPanel(next);
+    setOpenCheckpoint(null);
+  }, []);
 
-  function changeTrip() {
-    form.current?.scrollIntoView({ block: "start" });
-    form.current?.focus({ preventScroll: true });
+  function openOnMap(index: number) {
+    setPanel("checkpoints");
+    setOpenCheckpoint(index);
   }
 
   return (
     <Box
-      sx={{
-        height: { md: "100dvh" },
-        minHeight: "100dvh",
-        display: "flex",
-        flexDirection: "column",
-      }}
+      component="main"
+      sx={{ position: "relative", height: "100dvh", overflow: "hidden" }}
     >
       <Box
-        component="header"
+        ref={form}
+        tabIndex={-1}
         sx={{
-          px: 2,
-          py: 1,
-          display: "flex",
-          alignItems: "baseline",
-          justifyContent: "space-between",
-          columnGap: 2,
-          borderBottom: 1,
-          borderColor: "divider",
+          position: "absolute",
+          inset: 0,
+          zIndex: 1,
+          display: "grid",
+          gridTemplateRows: "minmax(0, 1fr)",
+          placeItems: "center",
+          p: { xs: 1, md: 2 },
+          pb: 4,
+          outline: "none",
+          // The map around the form can be dragged.
+          pointerEvents: "none",
         }}
       >
-        <Typography
-          component="h1"
-          variant="h6"
-          sx={{ fontSize: { xs: "0.9375rem", md: "1.25rem" } }}
-        >
-          Weather-Aware Truck Routing
-        </Typography>
-        <StatusLine />
+        <TripForm
+          hidden={!editing}
+          onPlan={showTrip}
+          onCancel={trip ? () => setEditing(false) : null}
+        />
       </Box>
-      <Box
-        component="main"
-        ref={main}
-        sx={{
-          flex: 1,
-          minHeight: 0,
-          display: "flex",
-          flexDirection: { xs: "column", md: "row" },
-        }}
-      >
-        <Stack
-          spacing={3}
-          sx={{
-            // Phones show the map first.
-            order: { xs: 1, md: 0 },
-            flexShrink: 0,
-            width: { md: 400 },
-            p: 2,
-            overflowY: { md: "auto" },
-            borderRight: { md: 1 },
-            borderColor: { md: "divider" },
+      {trip && (
+        <Results
+          trip={trip}
+          heading={heading}
+          hidden={editing}
+          onEdit={() => setEditing(true)}
+          selectedId={selectedId}
+          onSelect={select}
+          panel={panel}
+          onPanelChange={showPanel}
+          openCheckpoint={openCheckpoint}
+          onToggleCheckpoint={(index) =>
+            setOpenCheckpoint((current) => (current === index ? null : index))
+          }
+          layer={layer}
+          onLayerChange={setLayer}
+          onHourChange={(next) => {
+            hour.current = next;
+            map.current?.repaint();
           }}
-        >
-          <Box
-            ref={form}
-            tabIndex={-1}
-            // Below the results on a phone, so they come right after the map.
-            sx={{ order: { xs: 1, md: 0 }, outline: "none", ...CLEAR_OF_MAP }}
-          >
-            <TripForm planned={trip !== null} onPlan={showTrip} />
-          </Box>
-          {trip && (
-            <RouteCards
-              trip={trip}
-              heading={heading}
-              onChangeTrip={changeTrip}
-              selectedId={selectedId}
-              onSelect={select}
-              openCheckpoint={openCheckpoint}
-              onToggleCheckpoint={toggleCheckpoint}
-            />
-          )}
-        </Stack>
-        <Suspense fallback={<Box sx={{ flex: { md: 1 }, height: { xs: "30svh" } }} />}>
-          <MapView
-            plan={trip?.plan ?? null}
-            selectedId={selectedId}
-            onSelect={select}
-            openCheckpoint={openCheckpoint}
-            onOpenCheckpoint={setOpenCheckpoint}
-          />
-        </Suspense>
-      </Box>
+        />
+      )}
+      <Suspense>
+        <MapView
+          ref={map}
+          plan={trip?.plan ?? null}
+          selectedId={selectedId}
+          onSelect={select}
+          showCheckpoints={panel === "checkpoints"}
+          openCheckpoint={openCheckpoint}
+          onOpenCheckpoint={openOnMap}
+          layer={layer}
+          hour={hour}
+          coveredBy={panel}
+          editing={editing}
+        />
+      </Suspense>
     </Box>
   );
 }

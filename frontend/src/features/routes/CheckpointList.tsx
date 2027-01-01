@@ -1,7 +1,6 @@
 import {
   Alert,
   Box,
-  Button,
   Collapse,
   List,
   ListItem,
@@ -10,21 +9,14 @@ import {
 } from "@mui/material";
 import { Fragment, useEffect, useRef } from "react";
 import type { Checkpoint, RestStop, RouteOption } from "../../api/trips";
-import { formatAmount, formatDuration, formatLocalTime } from "../../format";
-import { CLEAR_OF_MAP } from "../../layout";
-import { LevelDot } from "../risk/LevelDot";
+import {
+  formatAmount,
+  formatDuration,
+  formatLocalTime,
+  spellOutUnits,
+} from "../../format";
+import { LevelSwatch } from "../risk/LevelSwatch";
 import { levelOf } from "../risk/levels";
-
-const HIDDEN = {
-  position: "absolute",
-  width: "1px",
-  minWidth: 0,
-  height: "1px",
-  minHeight: 0,
-  p: 0,
-  overflow: "hidden",
-  clipPath: "inset(50%)",
-} as const;
 
 interface Props {
   option: RouteOption;
@@ -34,61 +26,35 @@ interface Props {
 }
 
 export function CheckpointList({ option, open, onToggle }: Props) {
-  const list = useRef<HTMLUListElement>(null);
   const openItem = useRef<HTMLLIElement>(null);
-  const end = useRef<HTMLSpanElement>(null);
 
   // It may have been opened from the map, with its place in the list out of sight.
   useEffect(() => {
-    if (open === null) return;
-    openItem.current?.scrollIntoView({ block: "nearest" });
-    list.current?.scrollIntoView({ block: "nearest" });
+    if (open !== null) openItem.current?.scrollIntoView({ block: "nearest" });
   }, [open]);
 
   return (
-    <>
-      <Button
-        size="small"
-        onClick={() => end.current?.focus()}
-        // Only the keyboard needs it, so only the keyboard shows it.
-        sx={{ m: 0.5, "&:not(:focus-visible)": HIDDEN }}
-      >
-        Skip Checkpoints
-      </Button>
-      <List
-        ref={list}
-        dense
-        disablePadding
-        aria-label={`Checkpoints on Route ${option.id}`}
-        // A coast-to-coast route has over a hundred. The other routes stay in reach.
-        sx={{
-          maxHeight: { xs: "45svh", md: "50vh" },
-          overflowY: "auto",
-          ...CLEAR_OF_MAP,
-        }}
-      >
-        {option.checkpoints.map((checkpoint, index) => (
-          <Fragment key={checkpoint.mile}>
-            <ListItem
-              ref={index === open ? openItem : undefined}
-              disablePadding
-              divider
-              sx={{ display: "block" }}
-            >
-              <CheckpointRow
-                checkpoint={checkpoint}
-                open={index === open}
-                onToggle={() => onToggle(index)}
-              />
-            </ListItem>
-            {restStopsAfter(option, index).map((stop) => (
-              <RestStopRow key={stop.start} stop={stop} />
-            ))}
-          </Fragment>
-        ))}
-      </List>
-      <span ref={end} tabIndex={-1} />
-    </>
+    <List dense disablePadding aria-label={`Checkpoints on Route ${option.id}`}>
+      {option.checkpoints.map((checkpoint, index) => (
+        <Fragment key={checkpoint.mile}>
+          <ListItem
+            ref={index === open ? openItem : undefined}
+            disablePadding
+            divider
+            sx={{ display: "block" }}
+          >
+            <CheckpointRow
+              checkpoint={checkpoint}
+              open={index === open}
+              onToggle={() => onToggle(index)}
+            />
+          </ListItem>
+          {restStopsAfter(option, index).map((stop) => (
+            <RestStopRow key={stop.start} stop={stop} />
+          ))}
+        </Fragment>
+      ))}
+    </List>
   );
 }
 
@@ -103,8 +69,7 @@ function RestStopRow({ stop }: { stop: RestStop }) {
   return (
     <ListItem divider sx={{ display: "block", px: 1.5, bgcolor: "action.hover" }}>
       <Typography variant="body2">
-        Rest Stop, {formatDuration(stop.duration_seconds)} · Mile{" "}
-        {Math.round(stop.mile)}
+        Rest Stop, {formatDuration(stop.duration_seconds)}, Mile {Math.round(stop.mile)}
       </Typography>
       <Typography variant="caption" component="p" color="textSecondary">
         {formatLocalTime(stop.start, stop.time_zone)} to{" "}
@@ -127,8 +92,12 @@ function CheckpointRow({ checkpoint, open, onToggle }: RowProps) {
   const level = levelOf(checkpoint.level);
   return (
     <>
-      <ListItemButton aria-expanded={open} onClick={onToggle} sx={{ gap: 1, px: 1.5 }}>
-        <LevelDot level={level} />
+      <ListItemButton
+        aria-expanded={open}
+        onClick={onToggle}
+        sx={{ gap: 1.25, px: 0.5, minHeight: 52 }}
+      >
+        <LevelSwatch level={level} />
         <Box sx={{ flex: 1 }}>
           <Typography variant="body2">Mile {Math.round(checkpoint.mile)}</Typography>
           <Typography variant="caption" color="textSecondary">
@@ -136,9 +105,11 @@ function CheckpointRow({ checkpoint, open, onToggle }: RowProps) {
           </Typography>
         </Box>
         <Box sx={{ textAlign: "right" }}>
-          <Typography variant="body2">{level.name}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>
+            {level.name}
+          </Typography>
           {checkpoint.gust_warning && (
-            <Typography variant="caption" color="warning">
+            <Typography variant="caption" color="textSecondary">
               Gust warning
             </Typography>
           )}
@@ -160,9 +131,9 @@ function Details({ checkpoint }: { checkpoint: Checkpoint }) {
     ["Snow", formatAmount(checkpoint.snow_in, "in/hr", 3)],
   ];
   return (
-    <Box sx={{ px: 1.5, pb: 1.5 }}>
+    <Box sx={{ pl: 4, pr: 0.5, pb: 1.5 }}>
       <Typography variant="body2" sx={{ mb: 1 }}>
-        {checkpoint.reason}
+        {spellOutUnits(checkpoint.reason)}
       </Typography>
       <Box
         component="dl"

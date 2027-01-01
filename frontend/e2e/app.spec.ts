@@ -9,7 +9,7 @@ for (const database of ["up", "down"]) {
     await page.goto("/");
 
     await expect(page.getByRole("status")).toHaveText(
-      `Service online · Database ${database}`,
+      `Service online, database ${database}`,
     );
     await expect(page.locator("canvas")).toBeVisible();
     await expect(page.getByText("© TomTom")).toBeVisible();

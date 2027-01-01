@@ -6,6 +6,8 @@ import {
   findRoutes,
   NO_MOTION,
   openPage,
+  openPanel,
+  selectRoute,
   test,
   timeSlider,
 } from "./fixtures";
@@ -38,23 +40,22 @@ async function drag(page: Page, hours: number[], visit = async (_: number) => {}
   await page.mouse.up();
 }
 
-test("dragging the slider moves the trucks and time without any request", async ({
+test("dragging the slider moves the truck and time without any request", async ({
   page,
 }) => {
   await plan(page);
   const bar = page.getByRole("region", { name: "Weather over time" });
-  await expect(bar).toContainText("Fri, Jan 1, 9:00 AM CST");
-  await expect(bar).toContainText("Forecast cells up to 35 mi wide");
+  await expect(bar).toContainText("Fri 9:00 AM");
   await expect(timeSlider(page)).toHaveAttribute("aria-valuemax", String(48 * 60));
-  const start = await truck(page, 1).boundingBox();
+  const start = await truck(page, 3).boundingBox();
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
 
   await drag(page, [1.5, 48, 24]);
 
-  await expect(bar).toContainText("Sat, Jan 2, 9:00 AM CST");
-  const end = await truck(page, 1).boundingBox();
-  // Houston is south of Dallas, and every truck is there by now.
+  await expect(bar).toContainText("Sat 9:00 AM");
+  const end = await truck(page, 3).boundingBox();
+  // Houston is south of Dallas, and the truck is there by now.
   expect(end?.y).toBeGreaterThan((start?.y ?? 0) + 50);
   expect(requests).toEqual([]);
 });
@@ -89,6 +90,9 @@ test("a truck stands still during a Rest Stop", async ({ page }) => {
   };
   await plan(page, { ...trip, options: [resting, ...others] });
 
+  await selectRoute(page, 1);
+  await page.keyboard.press("Escape");
+
   const places: (number | undefined)[] = [];
   await drag(page, [1, 4, 8, 24], async () => {
     // Moved on the next frame.
@@ -102,13 +106,14 @@ test("a truck stands still during a Rest Stop", async ({ page }) => {
   expect(after).toBeGreaterThan(late ?? 0);
 });
 
-test("switches between overall risk, wind, rain and snow", async ({ page }) => {
+test("switches between overall, wind, rain and snow", async ({ page }) => {
   await plan(page);
+  await openPanel(page, "Weather");
   const shown = page.getByRole("group", { name: "Weather shown" });
   const map = page.getByRole("region", { name: "Map" }).locator("canvas");
   const legend = (name: string) => page.getByRole("list", { name: `${name} levels` });
-  await expect(shown.getByRole("button", { pressed: true })).toHaveText("Overall risk");
-  await expect(legend("Overall risk")).toBeVisible();
+  await expect(shown.getByRole("button", { pressed: true })).toHaveText("Overall");
+  await expect(legend("Overall")).toBeVisible();
 
   const pictures: Record<string, string> = {};
   for (const name of ["Wind", "Rain", "Snow"]) {
@@ -123,11 +128,12 @@ test("switches between overall risk, wind, rain and snow", async ({ page }) => {
   expect(pictures.Snow).not.toEqual(pictures.Rain);
   await shown.getByRole("button", { name: "Wind" }).click();
   await expect(legend("Wind").getByRole("listitem")).toHaveText([
-    "Lowbelow 25 mph",
-    "Moderatefrom 25 mph",
-    "Highfrom 35 mph",
-    "Severenot with this Load",
     "No Travelfrom 45 mph",
-    "Unknown",
+    "Severenot with this Load",
+    "Highfrom 35 mph",
+    "Moderatefrom 25 mph",
+    "Lowbelow 25 mph",
+    "Unknownno forecast",
   ]);
+  await expect(page.getByText("a cell up to 35 mi wide")).toBeVisible();
 });
