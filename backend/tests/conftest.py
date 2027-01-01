@@ -84,7 +84,7 @@ class Clock:
         return self._started + (self.now - start).total_seconds()
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
     """Friday 1 January 2027, 08:00 in Dallas and Chicago."""
     clock = Clock()
