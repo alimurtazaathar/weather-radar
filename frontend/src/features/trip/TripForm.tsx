@@ -148,7 +148,7 @@ export function TripForm({ hidden, onPlan, onCancel }: Props) {
     >
       <Box sx={{ flexShrink: 0, px: { xs: 2.25, md: 3 }, pt: 2, pb: 1.5 }}>
         <Typography variant="body2" sx={{ color: COLORS.mint, fontWeight: 600 }}>
-          Weather-Aware Truck Routing
+          Weather Radar
         </Typography>
         <Typography
           variant="h1"

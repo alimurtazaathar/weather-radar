@@ -1,4 +1,4 @@
-# Weather-Aware Truck Routing
+# Weather Radar
 
 Compares truck routes for one trip and recommends the safest, based on forecast weather, load weight and travel time.
 

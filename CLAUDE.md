@@ -1,4 +1,4 @@
-# Weather-Aware Truck Routing
+# Weather Radar
 
 ## Rules
 
@@ -8,7 +8,7 @@
 
 ### Issue tracker
 
-Issues and specs live in GitHub Issues (`alimurtazaathar/Weather-aware`), via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues and specs live in GitHub Issues (`alimurtazaathar/weather-radar`), via the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
