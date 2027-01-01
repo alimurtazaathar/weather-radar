@@ -9,18 +9,23 @@ type Corner = [lon: number, lat: number];
 const NONE = -1;
 
 // The picture is stretched over the map, so its size only affects smoothness.
-const MAX_SIDE_PX = 640;
+const MAX_SIDE_PX = 480;
 const MIN_CELL_PX = 4;
-const MAX_CELL_PX = 16;
+const MAX_CELL_PX = 12;
 
 // Low is faint, so the map stays clear where there is nothing to see.
-const LEVEL_OPACITY = [0.24, 0.5, 0.62, 0.68, 0.72];
+const LEVEL_OPACITY = [0.1, 0.42, 0.52, 0.58, 0.55];
 const COLORS_PER_LEVEL = 64;
 const COLORS = blendedColors();
 
 const STRIPE_PX = 6;
 const STRIPE = [...rgb(UNKNOWN.color), 175] as const;
 const GAP = [...rgb(UNKNOWN.color), 60] as const;
+/** No Travel is striped, as on the routes, from halfway between it and Severe. */
+const NO_TRAVEL_FROM = 3.5;
+const NO_TRAVEL_STRIPE = rgb("#f2b4b8");
+/** Each pixel blends the cells in three rows and columns, which rounds off areas. */
+const BLENDED = 9;
 
 /**
  * Paints one trip's Corridor onto a canvas, blending neighbouring cells and hours.
@@ -39,7 +44,7 @@ export class HeatField {
   private readonly levels: Record<HeatmapLayer, Float32Array>;
   private readonly cellCount: number;
 
-  // For each painted pixel: its place, the four cells around it, their weights, and how
+  // For each painted pixel: its place, the cells around it, their weights, and how
   // much it fades at the Corridor's edge.
   private readonly pixels: Int32Array;
   private readonly corners: Int32Array;
@@ -105,18 +110,9 @@ export class HeatField {
       const lat = latitude(top - ((y + 0.5) / height) * (top - bottom));
       // Counted between cell centers, where a cell's own level applies fully.
       const down = (lat - south) / size - 0.5;
-      const row = Math.floor(down);
-      const northward = down - row;
       for (let x = 0; x < width; x++) {
         const across = (x + 0.5) / cellPx - 0.5;
-        const column = Math.floor(across);
-        const eastward = across - column;
-        const around = [
-          [row, column, (1 - northward) * (1 - eastward)],
-          [row, column + 1, (1 - northward) * eastward],
-          [row + 1, column, northward * (1 - eastward)],
-          [row + 1, column + 1, northward * eastward],
-        ] as const;
+        const around = cellsAround(down, across);
         const found = around.map(([r, c]) => cellIn(r, c));
         const covered = around.reduce(
           (sum, [, , weight], i) => (found[i] === NONE ? sum : sum + weight),
@@ -130,7 +126,7 @@ export class HeatField {
           corners.push(cell === NONE ? 0 : cell);
           weights.push(cell === NONE ? 0 : weight / covered);
         });
-        fades.push(edgeFade(cellIn, down, across));
+        fades.push(edgeFade(covered));
       }
     }
     this.pixels = Int32Array.from(pixels);
@@ -147,7 +143,7 @@ export class HeatField {
     for (let i = 0; i < pixels.length; i++) {
       let share = 0;
       let sum = 0;
-      for (let corner = i * 4; corner < i * 4 + 4; corner++) {
+      for (let corner = i * BLENDED; corner < (i + 1) * BLENDED; corner++) {
         const cell = corners[corner] as number;
         const weight = weights[corner] as number;
         share += weight * (known[cell] as number);
@@ -157,15 +153,22 @@ export class HeatField {
       const at = pixel * 4;
       const fade = fades[i] as number;
       if (share >= 0.5) {
-        const color = Math.round((sum / share) * COLORS_PER_LEVEL) * 4;
+        const level = sum / share;
+        const color = Math.round(level * COLORS_PER_LEVEL) * 4;
         data[at] = COLORS[color] as number;
         data[at + 1] = COLORS[color + 1] as number;
         data[at + 2] = COLORS[color + 2] as number;
         data[at + 3] = (COLORS[color + 3] as number) * fade;
+        if (
+          level >= NO_TRAVEL_FROM &&
+          diagonal(pixel, width) % (STRIPE_PX * 2) < STRIPE_PX
+        ) {
+          data[at] = NO_TRAVEL_STRIPE[0];
+          data[at + 1] = NO_TRAVEL_STRIPE[1];
+          data[at + 2] = NO_TRAVEL_STRIPE[2];
+        }
       } else {
-        const x = pixel % width;
-        const y = (pixel - x) / width;
-        const color = (x + y) % STRIPE_PX < STRIPE_PX / 2 ? STRIPE : GAP;
+        const color = diagonal(pixel, width) % STRIPE_PX < STRIPE_PX / 2 ? STRIPE : GAP;
         data[at] = color[0];
         data[at + 1] = color[1];
         data[at + 2] = color[2];
@@ -228,28 +231,32 @@ function rgb(hex: string): [number, number, number] {
   return [value >> 16, (value >> 8) & 255, value & 255];
 }
 
+/** Counts up from corner to corner, for stripes. */
+function diagonal(pixel: number, width: number): number {
+  return (pixel % width) + Math.floor(pixel / width);
+}
+
 /**
- * How visible a pixel is: fully inside the Corridor, fading outside its cells. The share
- * of cells around it is smoothed over three rows and columns, which rounds off the steps
- * between cells. The pixel's place is counted between cell centers.
+ * The cells in the three rows and columns around a place, with smooth weights that add up
+ * to one. The place is counted between cell centers.
  */
-function edgeFade(
-  cellIn: (row: number, column: number) => number,
-  down: number,
-  across: number,
-): number {
+function cellsAround(down: number, across: number) {
   const row = Math.round(down);
   const column = Math.round(across);
-  const rowWeights = smoothWeights(down - row);
   const columnWeights = smoothWeights(across - column);
-  let covered = 0;
-  rowWeights.forEach((rowWeight, r) => {
-    columnWeights.forEach((columnWeight, c) => {
-      if (cellIn(row + r - 1, column + c - 1) !== NONE) {
-        covered += rowWeight * columnWeight;
-      }
-    });
-  });
+  return smoothWeights(down - row).flatMap((rowWeight, r) =>
+    columnWeights.map(
+      (columnWeight, c) =>
+        [row + r - 1, column + c - 1, rowWeight * columnWeight] as const,
+    ),
+  );
+}
+
+/**
+ * How visible a pixel is, from the share of cells around it that are in the Corridor:
+ * fully inside, fading outside its cells.
+ */
+function edgeFade(covered: number): number {
   // Straight edges cover half, so cells there keep their full color.
   const share = Math.min(Math.max((covered - 0.1) / 0.4, 0), 1);
   return share * share * (3 - 2 * share);
