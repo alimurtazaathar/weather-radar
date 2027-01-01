@@ -25,6 +25,28 @@ export function formatLocalTime(utc: string, timeZone: string): string {
   }).format(new Date(utc));
 }
 
+/** Shorter, where the day and time are enough: Fri 9:00 AM. */
+export function formatDayTime(utc: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  })
+    .format(new Date(utc))
+    .replace(",", "")
+    .replace(/ (?=[AP]M)/, "\u00a0");
+}
+
+/** A time zone's short name on a date, such as CST. */
+export function zoneName(utc: string, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    timeZoneName: "short",
+  }).formatToParts(new Date(utc));
+  return parts.find(({ type }) => type === "timeZoneName")?.value ?? timeZone;
+}
+
 export function formatDuration(seconds: number): string {
   const minutes = Math.round(seconds / 60);
   const [hours, rest] = [Math.floor(minutes / 60), minutes % 60];
@@ -49,4 +71,9 @@ export function formatAmount(
     roundingMode: "floor",
   });
   return `${amount} ${unit}`;
+}
+
+/** The backend shortens its units. */
+export function spellOutUnits(text: string): string {
+  return text.replace("in/hr", "inches an hour");
 }
