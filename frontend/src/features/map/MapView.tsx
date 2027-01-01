@@ -15,6 +15,7 @@ import { TimeBar } from "../heatmap/TimeBar";
 import { addTrucks } from "../heatmap/trucks";
 import { RiskLegend } from "../risk/RiskLegend";
 import "./map.css";
+import { mapStyleUrl } from "./mapStyle";
 import {
   addRestStopMarkers,
   addRouteLayers,
@@ -27,8 +28,7 @@ import {
 
 setWorkerUrl(workerUrl);
 
-// Versions before 25.2 contain a malformed color that MapLibre rejects.
-const STYLE_URL = `https://api.tomtom.com/style/1/style/25.2.3-0?map=2/basic_street-dark&key=${import.meta.env.VITE_TOMTOM_MAP_KEY}`;
+const STYLE_URL = mapStyleUrl(import.meta.env.VITE_TOMTOM_MAP_KEY);
 
 const CONTIGUOUS_US: LngLatBoundsLike = [
   [-125, 24.4],
