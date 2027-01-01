@@ -391,3 +391,29 @@ test("searches once after typing stops", async ({ page }) => {
 
   expect(searches).toEqual(["dallas"]);
 });
+
+test("keeps the connection in use while a trip is planned", async ({ page }) => {
+  let sent = 0;
+  await page.route("**/favicon.svg", (route) => {
+    sent += 1;
+    return route.fulfill({ body: "" });
+  });
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/api/v1/trips", async (route) => {
+    await answered;
+    await route.fulfill({ json: trip });
+  });
+
+  await fillTrip(page);
+  await page.getByRole("button", { name: "Find routes" }).click();
+  await expect.poll(() => sent, { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
+
+  answer();
+  await expect(page.getByRole("progressbar")).toBeHidden();
+  const whenPlanned = sent;
+  await page.waitForTimeout(3500);
+  expect(sent).toBe(whenPlanned);
+});

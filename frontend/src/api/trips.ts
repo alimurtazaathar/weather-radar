@@ -138,10 +138,29 @@ export async function suggestPlaces(
   return places;
 }
 
-export function planTrip(trip: TripRequest): Promise<TripPlan> {
-  return request<TripPlan>("/trips", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(trip),
-  });
+export async function planTrip(trip: TripRequest): Promise<TripPlan> {
+  const stop = keepConnectionInUse();
+  try {
+    return await request<TripPlan>("/trips", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(trip),
+    });
+  } finally {
+    stop();
+  }
+}
+
+const KEEP_IN_USE_MS = 3000;
+
+/**
+ * Some networks drop a connection that is silent while a long trip is planned. The
+ * reply is then lost, and the browser takes two minutes to notice. Small requests
+ * share the connection, so it is never silent for long.
+ */
+function keepConnectionInUse(): () => void {
+  const timer = setInterval(() => {
+    fetch("/favicon.svg", { method: "HEAD", cache: "no-store" }).catch(() => {});
+  }, KEEP_IN_USE_MS);
+  return () => clearInterval(timer);
 }
