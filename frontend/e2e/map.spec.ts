@@ -41,15 +41,7 @@ async function freeSpot(page: Page) {
 }
 
 const NUDGES: [name: string, nudge: (page: Page) => Promise<void>][] = [
-  [
-    "scroll",
-    async (page) => {
-      for (let i = 0; i < 5; i++) {
-        await page.mouse.wheel(0, 120);
-        await page.waitForTimeout(30);
-      }
-    },
-  ],
+  ["scroll", (page) => page.mouse.wheel(0, 120)],
   [
     "drag",
     async (page) => {
