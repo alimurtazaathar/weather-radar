@@ -1,6 +1,10 @@
 import type { RiskLevel, RouteOption, TripPlan } from "../src/api/trips";
 import { dangerText } from "../src/features/routes/dangerText";
-import { comparisonText, recommendationText } from "../src/features/routes/reasons";
+import {
+  comparisonText,
+  recommendationText,
+  verdict,
+} from "../src/features/routes/reasons";
 import { expect, test } from "./fixtures";
 import sample from "./samples/trip-dallas-houston.json" with { type: "json" };
 
@@ -117,6 +121,15 @@ for (const [name, result, text] of CASES) {
     expect(plain(recommendationText(result))).toBe(text);
   });
 }
+
+test("calls the recommended route the safest only when no other is as safe", () => {
+  const first = (result: TripPlan) => verdict(result.options[0] as RouteOption, result);
+
+  expect(first(plan({ id: 1, hours: 4 }, { id: 2, hours: 5 }))).toBe("Best");
+  expect(
+    first(plan({ id: 1, hours: 4 }, { id: 2, hours: 4, miles: { high: 10 } })),
+  ).toBe("Safest");
+});
 
 test("says what another route costs", () => {
   expect(plain(comparisonText(dangerous, detour))).toBe(

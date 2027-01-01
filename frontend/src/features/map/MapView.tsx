@@ -60,9 +60,7 @@ interface Props {
   plan: TripPlan | null;
   selectedId: number | null;
   onSelect: (id: number) => void;
-  /** Shows the Checkpoints of the selected route, or else of the recommended one. */
-  showCheckpoints: boolean;
-  /** An index into those Checkpoints. */
+  /** An index into the Checkpoints of the selected route, or else the recommended one. */
   openCheckpoint: number | null;
   onOpenCheckpoint: (index: number) => void;
   layer: HeatmapLayer;
@@ -79,7 +77,6 @@ export default function MapView({
   plan,
   selectedId,
   onSelect,
-  showCheckpoints: showDots,
   openCheckpoint,
   onOpenCheckpoint,
   layer,
@@ -201,8 +198,8 @@ export default function MapView({
 
   useEffect(() => {
     if (!map) return;
-    showCheckpoints(map, (showDots && main?.checkpoints) || [], openCheckpoint);
-  }, [map, main, showDots, openCheckpoint]);
+    showCheckpoints(map, main?.checkpoints ?? [], openCheckpoint);
+  }, [map, main, openCheckpoint]);
 
   // Moves to all routes or the selected one, and finds room for their labels.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the last two change what is covered.

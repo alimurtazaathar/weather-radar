@@ -19,7 +19,9 @@ export function verdict(option: RouteOption, plan: TripPlan): string | null {
   const best = option.id === plan.recommendation.option_id;
   if (best && !plan.recommendation.safe_to_depart) return "Least dangerous";
   if (isDangerous(option)) return "Danger";
-  return best && plan.options.length > 1 ? "Safest" : null;
+  const others = plan.options.filter((other) => other !== option);
+  if (!best || others.length === 0) return null;
+  return equalRisk(others, option) ? "Best" : "Safest";
 }
 
 /** Why the recommended route was picked, and what it costs. */

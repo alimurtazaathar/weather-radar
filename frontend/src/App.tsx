@@ -110,7 +110,6 @@ export function App() {
           plan={trip?.plan ?? null}
           selectedId={selectedId}
           onSelect={select}
-          showCheckpoints={panel === "checkpoints"}
           openCheckpoint={openCheckpoint}
           onOpenCheckpoint={openOnMap}
           layer={layer}

@@ -71,6 +71,27 @@ for (const [name, nudge] of NUDGES) {
   });
 }
 
+test("Checkpoints are on the map from the start, and open their details", async ({
+  page,
+}) => {
+  await findRoutes(page);
+  await expect(timeSlider(page)).toBeVisible();
+  await page.waitForTimeout(1500);
+  const start = await truck(page).boundingBox();
+  if (!start) throw new Error("The truck isn't on the map");
+  // Moves the truck off the first Checkpoint.
+  await timeSlider(page).focus();
+  await page.keyboard.press("End");
+
+  await page.mouse.click(start.x + start.width / 2, start.y + start.height / 2);
+
+  await expect(
+    page
+      .getByRole("list", { name: "Checkpoints on Route 3" })
+      .getByRole("button", { expanded: true }),
+  ).toContainText("Mile 0");
+});
+
 test("the map can be moved once it has arrived", async ({ page }) => {
   await findRoutes(page);
   await expect(timeSlider(page)).toBeVisible();
