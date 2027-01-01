@@ -7,7 +7,7 @@ Enter an origin, destination, departure time and Load. The app then:
 - finds up to three distinct truck routes for the total weight
 - estimates when the truck reaches each Checkpoint, required Rest Stops included, and checks the forecast for that hour
 - rates every Segment of every route from Low to No Travel, and recommends one route with the reason
-- shows the weather around the routes for the 48 hours after departure, with a slider that also moves a truck along each route
+- shows the weather around the routes for the 48 hours after departure, with a slider that also moves a truck along the route
 
 Terms with a capital letter are defined in `GLOSSARY.md`.
 
@@ -56,7 +56,7 @@ Routes are compared in this order, and each step only breaks ties in the one bef
 4. Lowest Average Risk over all miles, from 0 for Low to 4 for No Travel, with Unknown as 3
 5. Shortest travel time, Rest Stops included
 
-If every route has No Travel miles, the page says "Don't depart" and names the least dangerous one.
+If every route has No Travel miles, the page says "Don't drive now" and names the least dangerous one.
 
 A route that shares more than 80% of its length with a quicker one is dropped. One that takes more than 1.4 times the fastest driving time is labelled Long Detour. If fewer than three routes are left, the app looks for more through points to either side and labels them Generated.
 
